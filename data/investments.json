@@ -1,0 +1,50 @@
+{
+"2025-02-18T14:35:12Z": {
+        "ticker": "VOO",
+        "name": "Vanguard S&P 500 ETF",
+        "price_of_purchase": 558.40,
+        "volume": 10
+    },
+    "2025-04-09T15:12:44Z": {
+        "ticker": "AAPL",
+        "name": "Apple Inc.",
+        "price_of_purchase": 198.85,
+        "volume": 25
+    },
+    "2025-06-23T13:48:05Z": {
+        "ticker": "MSFT",
+        "name": "Microsoft Corporation",
+        "price_of_purchase": 486.20,
+        "volume": 8
+    },
+    "2025-08-14T18:04:39Z": {
+        "ticker": "NVDA",
+        "name": "NVIDIA Corporation",
+        "price_of_purchase": 180.45,
+        "volume": 30
+    },
+    "2025-10-02T14:01:19Z": {
+        "ticker": "VXUS",
+        "name": "Vanguard Total International Stock ETF",
+        "price_of_purchase": 64.15,
+        "volume": 50
+    },
+    "2025-11-19T19:27:53Z": {
+        "ticker": "AMZN",
+        "name": "Amazon.com, Inc.",
+        "price_of_purchase": 224.90,
+        "volume": 12
+    },
+    "2026-01-27T16:15:08Z": {
+        "ticker": "GOOGL",
+        "name": "Alphabet Inc.",
+        "price_of_purchase": 328.75,
+        "volume": 15
+    },
+    "2026-03-11T14:52:31Z": {
+        "ticker": "BTC",
+        "name": "Bitcoin",
+        "price_of_purchase": 84250.00,
+        "volume": 0.15
+    }
+} 

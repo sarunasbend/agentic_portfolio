@@ -1,0 +1,101 @@
+:root {
+  --bg: #eef3f2; --card: #fff; --panel: #f6f7f9; --text: #1b1f23; --muted: #7b8590;
+  --border: #e6e9ee; --green: #0a9467; --up: #0bb34b; --down: #e5271c;
+  --row: #f1f3f6; --head: #e8f0fe; --grid: #c9ced6;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1517; --card: #1a2124; --panel: #141a1d; --text: #e8edf0; --muted: #8d99a3;
+    --border: #2a3338; --green: #1fbf8a; --row: #20282c; --head: #1f2c3d; --grid: #3a444a;
+  }
+}
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background:
+    radial-gradient(circle at 8% 25%, rgba(190, 110, 255, .25), transparent 22%) fixed,
+    radial-gradient(circle at 92% 85%, rgba(190, 110, 255, .22), transparent 22%) fixed,
+    var(--bg);
+}
+
+/* ---------- Page layout ---------- */
+.app {
+  max-width: 1200px; margin: 16px auto; background: var(--panel);
+  border-radius: 18px; overflow: hidden; box-shadow: 0 10px 40px rgba(0, 0, 0, .14);
+  display: grid; grid-template-columns: 230px 1fr; grid-template-rows: 64px 1fr;
+}
+.logo { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; background: var(--card); }
+.top { grid-area: 1 / 2; display: flex; justify-content: flex-end; align-items: center; padding: 0 24px; background: var(--card); }
+.side { grid-area: 2 / 1; display: flex; flex-direction: column; gap: 6px; padding: 16px 14px; min-height: 560px; background: var(--card); }
+main { grid-area: 2 / 2; padding: 20px 24px; min-width: 0; }
+main h2 { margin: 0 0 16px; font-size: 18px; font-weight: 600; }
+
+/* ---------- Header and sidebar ---------- */
+.user { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 8px; background: var(--head); font-size: 12px; }
+.avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--green); color: #fff; font-size: 11px; font-weight: 700; }
+.nav { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.nav.on { background: var(--green); color: #fff; font-weight: 600; }
+.copyright { margin-top: auto; padding: 0 6px; color: var(--muted); font-size: 12px; }
+
+/* ---------- Cards ---------- */
+.card { min-width: 0; margin-bottom: 16px; padding: 16px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.card h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 8px; }
+.muted { color: var(--muted); font-size: 12px; }
+.big-number { font-size: 28px; font-weight: 700; }
+.up { color: var(--up); } .down { color: var(--down); }
+.badge { font-size: 13px; font-weight: 600; }
+
+.ranges { margin-left: auto; }
+.ranges button { padding: 2px 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.ranges button.on { color: var(--green); text-decoration: underline; }
+
+/* ---------- Account value graph ---------- */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.grid-line { stroke: var(--grid); stroke-dasharray: 4 4; }
+.line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; }
+.area { fill: var(--green); opacity: .1; }
+.guide { stroke: var(--muted); stroke-dasharray: 3 3; }
+.dot { fill: var(--green); stroke: var(--card); stroke-width: 2; }
+.tooltip {
+  position: absolute; pointer-events: none; transform: translate(-50%, -125%); white-space: nowrap;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--card); box-shadow: 0 4px 16px rgba(0, 0, 0, .18); font-size: 12px;
+}
+.tooltip b { display: block; font-size: 15px; }
+
+/* ---------- Stocks table ---------- */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; min-width: 420px; border-collapse: separate; border-spacing: 0 6px; font-size: 13px; }
+th { padding: 10px 14px; background: var(--head); text-align: left; font-weight: 500; }
+td { padding: 11px 14px; background: var(--row); }
+th:first-child, td:first-child { border-radius: 8px 0 0 8px; }
+th:last-child, td:last-child { border-radius: 0 8px 8px 0; }
+.num { text-align: right; }
+td small { display: block; color: var(--muted); }
+
+/* ---------- Chat ---------- */
+.chat { display: flex; flex-direction: column; height: min(72vh, 680px); }
+.messages { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 4px; overflow-y: auto; }
+.message { max-width: 75%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message.user { align-self: flex-end; background: var(--green); color: #fff; border-bottom-right-radius: 4px; }
+.message.ai { align-self: flex-start; background: var(--row); border-bottom-left-radius: 4px; }
+.message.typing { opacity: .6; }
+.chat-form { display: flex; gap: 10px; margin-top: 12px; }
+.chat-form input { flex: 1; padding: 11px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; }
+.button { padding: 10px 28px; border: 0; border-radius: 8px; background: var(--green); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+
+/* ---------- Small screens ---------- */
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto; margin: 0; border-radius: 0; }
+  .logo, .top, .side, main { grid-area: auto; }
+  .side { flex-direction: row; min-height: 0; overflow-x: auto; }
+  .copyright { display: none; }
+  main { padding: 16px; }
+}

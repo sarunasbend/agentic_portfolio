@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stock Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css')}}">
+  <script src="{{ url_for('static', filename='app.js')}}" defer></script>
+</head>
+<body>
+  <div class="app">
+    <div class="logo">LOGO</div>
+    <div class="top">
+      <div class="user">
+        <span class="avatar" id="userInitials"></span>
+        <span><b id="userName"></b><br><small id="userRole"></small></span>
+      </div>
+    </div>
+
+    <nav class="side">
+      <button class="nav on" data-view="dashboard"><span>▦</span>Dashboard</button>
+      <button class="nav" data-view="chat"><span>✦</span>AI Chat</button>
+      <div class="copyright">© 2026, All Rights Reserved</div>
+    </nav>
+
+    <main>
+      <!-- Dashboard tab -->
+      <section id="dashboard">
+        <h2>Dashboard</h2>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="muted">Account Value</div>
+              <div class="big-number" id="accountValue"></div>
+            </div>
+            <span id="accountChange"></span>
+            <div class="ranges" id="rangeButtons"></div>
+          </div>
+          <div class="chart" id="accountChart"></div>
+        </div>
+
+        <div class="card">
+          <h3>Your Stocks</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Stock</th><th class="num">Shares</th><th class="num">Price</th><th class="num">Worth</th></tr>
+              </thead>
+              <tbody id="holdings"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI chat tab -->
+      <section id="chat" hidden>
+        <h2>AI Assistant</h2>
+        <div class="card chat">
+          <div class="messages" id="messages" aria-live="polite"></div>
+          <form class="chat-form" id="chatForm">
+            <input id="chatInput" autocomplete="off" placeholder="Ask about your stocks…" aria-label="Message">
+            <button class="button">Send</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
