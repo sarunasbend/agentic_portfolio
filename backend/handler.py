@@ -2,6 +2,7 @@ import os
 from dotenv import load_dotenv, dotenv_values
 from google import genai
 from agent.interaction import Interaction
+from agent.session import Session
 from .helper import constants
 from .helper.tools import reader, stock
 
@@ -16,6 +17,7 @@ if not API_KEY:
 class Handler:
     def __init__(self):
         self.client = None
+        self.session = None
         
     def setup(self):
         self.client = genai.Client(api_key=API_KEY)
@@ -41,18 +43,39 @@ class Handler:
     
     # taking kwargs from the bridge seems kinda unsafe...
     def chat(self, **kwargs) -> str:
-        kwargs = {
-            "model" : MODEL_NAME,
-            "input": [
-                {"type" : "text", "text" : kwargs["input"]}
-            ],
-            "generation_config" : {
-                "max_output_tokens" : 200,
-            },
-        }
+        # @TODO : implement fetches previous
+        # if Session.getSession(kwargs["session_id"]):
+            # pass
+    
+        # new session
+        if not self.session:
+            self.session = Session(kwargs["session_id"])
+            kwargs = {
+                "model" : MODEL_NAME,
+                "input": [
+                    {"type" : "text", "text" : kwargs["input"]}
+                ],
+                "generation_config" : {
+                    "max_output_tokens" : 200,
+                },
+            }
+        else:
+            last_interaction = self.session.getLastInteraction()
+            kwargs = {
+                "model" : MODEL_NAME,
+                "input": [
+                    {"type" : "text", "text" : kwargs["input"]}
+                ],
+                "generation_config" : {
+                    "max_output_tokens" : 200,
+                },
+                "previous_interaction_id": last_interaction
+            }
 
         interaction = Interaction()
         response = interaction(self.client, **kwargs)
+        self.session.addInteraction(response.id, response.output_text)
+        self.session.writeSession()
         return response.output_text
 
     # fetches investment portfolio
@@ -60,14 +83,12 @@ class Handler:
         path_to_file = f"{os.getcwd()}/data/{kwargs["path_to_file"]}"
         data = reader.JSON_Reader.read_json(path_to_file)
         formatted = stock.Stock.price_at_purchase(data)
-        print(formatted)
         return formatted
 
     # user info
     def fetch_user(self, **kwargs):
         path_to_file = f"{os.getcwd()}/data/user.json"
         data = reader.JSON_Reader.read_json(path_to_file)[str(kwargs['userID'])]
-        print(data)
         return data
 
     # historical total value of all investments over the requested period

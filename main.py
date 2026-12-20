@@ -24,7 +24,8 @@ def user():
 @app.route('/api/chat', methods=['POST'])
 def receiver():
     data = request.get_json()
-    data = {"input" : data}
+    data = {"input" : data["message"],
+            "session_id" : data["session_id"]}
     out = forward(CHAT_CALL, **data)
     return jsonify(result=out)
 

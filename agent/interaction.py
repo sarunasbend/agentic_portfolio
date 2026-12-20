@@ -1,5 +1,6 @@
 from backend.helper.tools.stock import Stock
 from backend.helper.tools.reader import JSON_Reader
+from backend.helper.constants import MAX_INTERACTIONS
 
 class Interaction:
   def __call__(self, client, **kwargs):
@@ -12,39 +13,54 @@ class Interaction:
       JSON_Reader.description,
     ]
 
+    # available tools
+    tool_registry = {
+      "stock_reader" : Stock.stock_reader,
+      "price_at_purchase" : Stock.price_at_purchase,
+      "current_price" : Stock.current_price,
+      "add_stock" : Stock.add_stock,
+      "account_history" : Stock.account_history,
+      "json_reader" : JSON_Reader.read_json
+    }
+
     interaction = client.interactions.create(**kwargs)
+    current_step = 1
 
-    for step in interaction.steps:
-      result = None
+    while current_step < MAX_INTERACTIONS:
+      function_results = []
 
-      if step.type == "function_call":
-        print(f"{step.name} | {step.arguments}")
-        if step.name == "stock_reader":
-          result = Stock.stock_reader(**step.arguments)
-        elif step.name == "price_at_purchase":
-          result = Stock.price_at_purchase(**step.arguments)
-        elif step.name == "current_price":
-          result = Stock.current_price(**step.arguments)
-        elif step.name == "add_stock":
-          result = Stock.add_stock(**step.arguments)
-        elif step.name == "account_history":
-          result = Stock.account_history(**step.arguments)
-        elif step.name == "json_reader":
-          result = JSON_Reader.read_json(**step.arguments)
+      for step in interaction.steps:
+        if step.type == "function_call":
+          print(f"{step.name} | {step.arguments}")
 
-        print(result)
+          tool_called = tool_registry[step.name]
+          result = tool_called(**step.arguments)
+        
+          print(result)
 
-        call_id = getattr(step, "call_id", None) or getattr(step, "id")
+          call_id = getattr(step, "call_id", None) or getattr(step, "id")
+          function_results.append({
+              "type": "function_result",
+              "name": step.name,
+              "result": str(result),
+              "call_id": call_id,
+          })
 
-        interaction = client.interactions.create(
-          model=kwargs["model"],
-          previous_interaction_id=interaction.id,
-          input=[{
-              "type" : "function_result",
-              "name" : step.name,
-              "result" : str(result),
-              "call_id": call_id 
-            }],
-        )
-          
+      if not function_results:
+        break
+
+      interaction = client.interactions.create(
+        model=kwargs["model"],
+        tools=kwargs["tools"],
+        previous_interaction_id=interaction.id,
+        input=[{
+            "type" : "function_result",
+            "name" : step.name,
+            "result" : str(result),
+            "call_id": call_id 
+          }],
+      )
+
+      current_step += 1
+
     return interaction

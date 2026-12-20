@@ -1,6 +1,7 @@
 import json
 import os
 
+"""Also a writer but wtv"""
 class JSON_Reader:
     description = {
       "type" : "function",
@@ -18,21 +19,23 @@ class JSON_Reader:
       }
     }
 
+    @staticmethod
     def read_json(path_to_file : str) -> dict:
         """Reads a JSON file"""
-        with open(path_to_file, "r") as file:
-            data = json.load(file)
+        try:    
+          with open(path_to_file, "r") as file:
+              data = json.load(file)
 
-        return data
+          return data
+        except Exception:
+            raise FileNotFoundError(f"{path_to_file} doesn't exist")
 
     @staticmethod
     def write_json(path_to_file : str, data : dict) -> None:
         """Writes a dict to a JSON file."""
-        path_to_file = f"{os.getcwd()}/{path_to_file}"
-        
         try:
           with open(path_to_file, "w") as file:
               json.dump(data, file, indent=4)
         except Exception:
-            raise FileExistsError(f"{path_to_file} doesn't exist")
+            raise FileExistsError(f"{path_to_file} write error")
 

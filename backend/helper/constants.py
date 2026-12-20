@@ -7,3 +7,7 @@ HISTORY_CALL : Final[str] = "history"
 
 FETCH_STOCK : Final[str] = "current"
 FETCH_HISTORICAL : Final[str] = "historical"
+
+MAX_INTERACTIONS : Final[int] = 5
+
+SESSION_PATH : Final[str] = "data"

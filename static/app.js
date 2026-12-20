@@ -1,4 +1,5 @@
 URL_BASE = "http://127.0.0.1:5000"
+const sessionID = crypto.randomUUID();
 
 async function fetchAccountHistory(range = state.range) {
   try {
@@ -71,7 +72,7 @@ async function sendChatMessage(text) {
       headers : {
         "Content-Type" : "application/json",
       },
-      body: JSON.stringify(text),
+      body: JSON.stringify({message : text, session_id: sessionID}),
     });
     const result = await request.json();
 
