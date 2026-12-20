@@ -81,7 +81,14 @@ th:last-child, td:last-child { border-radius: 0 8px 8px 0; }
 td small { display: block; color: var(--muted); }
 
 /* ---------- Chat ---------- */
-.chat { display: flex; flex-direction: column; height: min(72vh, 680px); }
+.chat-layout { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: stretch; }
+.chat-sidebar { display: flex; flex-direction: column; gap: 10px; height: min(72vh, 680px); margin-bottom: 0; padding: 14px; }
+.new-chat-btn { width: 100%; padding: 10px 12px; font-size: 13px; }
+.chat-list { flex: 1; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+.chat-item { width: 100%; padding: 9px 12px; border: 1px solid transparent; border-radius: 8px; background: var(--row); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-item:hover { border-color: var(--green); }
+.chat-item.on { background: var(--green); color: #fff; font-weight: 600; }
+.chat { display: flex; flex-direction: column; height: min(72vh, 680px); margin-bottom: 0; }
 .messages { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 4px; overflow-y: auto; }
 .message { max-width: 75%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .message.user { align-self: flex-end; background: var(--green); color: #fff; border-bottom-right-radius: 4px; }
@@ -90,6 +97,7 @@ td small { display: block; color: var(--muted); }
 .chat-form { display: flex; gap: 10px; margin-top: 12px; }
 .chat-form input { flex: 1; padding: 11px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; }
 .button { padding: 10px 28px; border: 0; border-radius: 8px; background: var(--green); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.button:disabled { opacity: .6; cursor: not-allowed; }
 
 /* ---------- Small screens ---------- */
 @media (max-width: 860px) {
@@ -97,5 +105,7 @@ td small { display: block; color: var(--muted); }
   .logo, .top, .side, main { grid-area: auto; }
   .side { flex-direction: row; min-height: 0; overflow-x: auto; }
   .copyright { display: none; }
+  .chat-layout { grid-template-columns: 1fr; }
+  .chat-sidebar { height: auto; max-height: 180px; }
   main { padding: 16px; }
 }

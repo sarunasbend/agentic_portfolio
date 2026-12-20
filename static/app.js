@@ -1,5 +1,5 @@
 URL_BASE = "http://127.0.0.1:5000"
-const sessionID = crypto.randomUUID();
+const WELCOME_MESSAGE = 'Hi! I’m your portfolio assistant. Ask me about your stocks or your account value.';
 
 async function fetchAccountHistory(range = state.range) {
   try {
@@ -64,7 +64,7 @@ async function fetchUser() {
 }
 
 // Sends the user's chat message to your AI and returns its reply as a string.
-async function sendChatMessage(text) {
+async function sendChatMessage(text, sessionId) {
   try {
     const request = await fetch(URL_BASE + "/api/chat", {
       method: "POST",
@@ -72,7 +72,7 @@ async function sendChatMessage(text) {
       headers : {
         "Content-Type" : "application/json",
       },
-      body: JSON.stringify({message : text, session_id: sessionID}),
+      body: JSON.stringify({message : text, session_id: sessionId}),
     });
     const result = await request.json();
 
@@ -90,6 +90,8 @@ const state = {
   history: [],      // [{ date, value }]
   holdings: [],     // [{ ticker, name, shares, price }]
   range: '1Y',      // selected graph range
+  chats: [],        // [{ id, title, messages: [{ role, text }], isWaiting }]
+  activeChatId: null,
 };
 
 function setUser(user) {
@@ -265,10 +267,59 @@ function drawAccountChart(container, points) {
   }
 }
 
-let isWaitingForReply = false;
+function getActiveChat() {
+  return state.chats.find(chat => chat.id === state.activeChatId) || null;
+}
 
-// Adds a message bubble. role is 'user' or 'ai'. Returns the bubble element.
-function addMessage(role, text) {
+function createChat() {
+  const chat = {
+    id: crypto.randomUUID(),
+    title: 'New Chat',
+    messages: [{ role: 'ai', text: WELCOME_MESSAGE }],
+    isWaiting: false,
+  };
+  state.chats.unshift(chat);
+  state.activeChatId = chat.id;
+  renderChatList();
+  renderMessages();
+  byId('chatInput').focus();
+  return chat;
+}
+
+function switchChat(chatId) {
+  if (state.activeChatId === chatId) return;
+  state.activeChatId = chatId;
+  renderChatList();
+  renderMessages();
+  byId('chatInput').focus();
+}
+
+function renderChatList() {
+  const list = byId('chatList');
+  list.innerHTML = state.chats.map(chat =>
+    `<button type="button" class="chat-item ${chat.id === state.activeChatId ? 'on' : ''}" data-chat-id="${escapeHtml(chat.id)}" title="${escapeHtml(chat.title)}">${escapeHtml(chat.title)}</button>`
+  ).join('');
+}
+
+function renderMessages() {
+  const messagesEl = byId('messages');
+  messagesEl.innerHTML = '';
+  const chat = getActiveChat();
+  if (!chat) return;
+
+  for (const msg of chat.messages) {
+    appendMessageBubble(msg.role, msg.text);
+  }
+  if (chat.isWaiting) {
+    const typing = appendMessageBubble('ai', 'Typing…');
+    typing.classList.add('typing');
+  }
+  byId('chatSendBtn').disabled = chat.isWaiting;
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+// Adds a message bubble to the DOM. role is 'user' or 'ai'. Returns the bubble element.
+function appendMessageBubble(role, text) {
   const bubble = document.createElement('div');
   bubble.className = `message ${role}`;
   bubble.textContent = text;
@@ -282,28 +333,36 @@ function addMessage(role, text) {
 async function handleChatSubmit(event) {
   event.preventDefault();
 
+  const chat = getActiveChat();
+  if (!chat || chat.isWaiting) return;
+
   const input = byId('chatInput');
   const text = input.value.trim();
-  if (!text || isWaitingForReply) return;
+  if (!text) return;
 
   input.value = '';
-  addMessage('user', text);
-
-  isWaitingForReply = true;
-  const placeholder = addMessage('ai', 'Typing…');
-  placeholder.classList.add('typing');
-
-  try {
-    placeholder.textContent = await sendChatMessage(text);
-  } catch (error) {
-    console.error('Chat request failed:', error);
-    placeholder.textContent = 'Sorry, something went wrong. Please try again.';
+  if (chat.title === 'New Chat') {
+    chat.title = text.length > 28 ? text.slice(0, 28) + '…' : text;
+    renderChatList();
   }
 
-  placeholder.classList.remove('typing');
-  isWaitingForReply = false;
-  byId('messages').scrollTop = byId('messages').scrollHeight;
-  input.focus();
+  chat.messages.push({ role: 'user', text });
+  chat.isWaiting = true;
+  renderMessages();
+
+  try {
+    const reply = await sendChatMessage(text, chat.id);
+    chat.messages.push({ role: 'ai', text: reply });
+  } catch (error) {
+    console.error('Chat request failed:', error);
+    chat.messages.push({ role: 'ai', text: 'Sorry, something went wrong. Please try again.' });
+  }
+
+  chat.isWaiting = false;
+  if (state.activeChatId === chat.id) {
+    renderMessages();
+    input.focus();
+  }
 }
 
 // view is 'dashboard' or 'chat'
@@ -326,6 +385,11 @@ function startApp() {
   });
 
   byId('chatForm').addEventListener('submit', handleChatSubmit);
+  byId('newChatBtn').addEventListener('click', createChat);
+  byId('chatList').addEventListener('click', event => {
+    const item = event.target.closest('.chat-item');
+    if (item && item.dataset.chatId) switchChat(item.dataset.chatId);
+  });
 
   let resizeFrame;
   window.addEventListener('resize', () => {
@@ -333,7 +397,7 @@ function startApp() {
     resizeFrame = requestAnimationFrame(renderAll);
   });
 
-  addMessage('ai', 'Hi! I’m your portfolio assistant. Ask me about your stocks or your account value.');
+  createChat();
   loadDashboardData();
 }
 

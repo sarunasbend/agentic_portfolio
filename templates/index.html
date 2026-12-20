@@ -56,12 +56,18 @@
       <!-- AI chat tab -->
       <section id="chat" hidden>
         <h2>AI Assistant</h2>
-        <div class="card chat">
-          <div class="messages" id="messages" aria-live="polite"></div>
-          <form class="chat-form" id="chatForm">
-            <input id="chatInput" autocomplete="off" placeholder="Ask about your stocks…" aria-label="Message">
-            <button class="button">Send</button>
-          </form>
+        <div class="chat-layout">
+          <aside class="card chat-sidebar">
+            <button type="button" class="button new-chat-btn" id="newChatBtn">+ New Chat</button>
+            <div class="chat-list" id="chatList" role="list"></div>
+          </aside>
+          <div class="card chat">
+            <div class="messages" id="messages" aria-live="polite"></div>
+            <form class="chat-form" id="chatForm">
+              <input id="chatInput" autocomplete="off" placeholder="Ask about your stocks…" aria-label="Message">
+              <button class="button" id="chatSendBtn">Send</button>
+            </form>
+          </div>
         </div>
       </section>
     </main>
