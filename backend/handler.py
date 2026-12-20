@@ -33,6 +33,9 @@ class Handler:
             # user call
             case constants.USER_CALL:
                 data = self.fetch_user(**kwargs)
+            # historical portfolio value call
+            case constants.HISTORY_CALL:
+                data = self.fetch_account_history(**kwargs)
 
         return data
     
@@ -66,4 +69,10 @@ class Handler:
         data = reader.JSON_Reader.read_json(path_to_file)[str(kwargs['userID'])]
         print(data)
         return data
-        
+
+    # historical total value of all investments over the requested period
+    def fetch_account_history(self, **kwargs):
+        path_to_file = f"{os.getcwd()}/data/investments.json"
+        data = reader.JSON_Reader.read_json(path_to_file)
+        period = kwargs.get("period", "1Y")
+        return stock.Stock.account_history(investments=data, period=period)

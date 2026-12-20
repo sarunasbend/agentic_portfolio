@@ -1,4 +1,5 @@
 import json
+import os
 
 class JSON_Reader:
     description = {
@@ -24,5 +25,14 @@ class JSON_Reader:
 
         return data
 
-
+    @staticmethod
+    def write_json(path_to_file : str, data : dict) -> None:
+        """Writes a dict to a JSON file."""
+        path_to_file = f"{os.getcwd()}/{path_to_file}"
+        
+        try:
+          with open(path_to_file, "w") as file:
+              json.dump(data, file, indent=4)
+        except Exception:
+            raise FileExistsError(f"{path_to_file} doesn't exist")
 

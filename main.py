@@ -2,9 +2,7 @@ from google import genai
 from flask import Flask, render_template, request, jsonify
 from agent.interaction import Interaction
 from backend.handler import Handler
-from backend.helper.constants import CHAT_CALL, DATA_CALL, USER_CALL
-from google import genai
-from agent.interaction import Interaction
+from backend.helper.constants import CHAT_CALL, DATA_CALL, HISTORY_CALL, USER_CALL
 from typing import Final
 
 app = Flask(__name__)
@@ -36,6 +34,13 @@ def dataFetch():
     data = {"path_to_file" : data}
     print(data)
     out = forward(DATA_CALL, **data)
+    return jsonify(result=out)
+
+@app.route('/api/account-history', methods=['POST'])
+def accountHistory():
+    data = request.get_json(silent=True) or {}
+    period = data.get("period", "1Y") if isinstance(data, dict) else str(data)
+    out = forward(HISTORY_CALL, period=period)
     return jsonify(result=out)
 
 def forward(task, **kwargs):

@@ -3,6 +3,7 @@ from typing import Final
 USER_CALL : Final[str] = "user"
 CHAT_CALL : Final[str] = "chat"
 DATA_CALL : Final[str] = "data"
+HISTORY_CALL : Final[str] = "history"
 
 FETCH_STOCK : Final[str] = "current"
 FETCH_HISTORICAL : Final[str] = "historical"

@@ -1,15 +1,23 @@
 URL_BASE = "http://127.0.0.1:5000"
 
-// Daily account value, oldest first: [{ date: '2026-12-14', value: 375285 }, ...]
-async function fetchAccountHistory() {
-  // Real version:
-  //   const response = await fetch('/api/account-history');
-  //   return await response.json();
-  return SAMPLE_HISTORY;
+async function fetchAccountHistory(range = state.range) {
+  try {
+    const response = await fetch(URL_BASE + "/api/account-history", {
+      method: "POST",
+      mode: "cors",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ period: range }),
+    });
+    const parsed = await response.json();
+    return Array.isArray(parsed.result) ? parsed.result : [];
+  } catch (error) {
+    console.error("Failed to fetch account history:", error);
+    return [];
+  }
 }
 
-// The stocks the user owns: [{ ticker: 'AAPL', name: 'Apple Inc.', shares: 40, price: 195.3 }, ...]
-// "shares" is how many the user holds, "price" is the current price of one share.
 async function fetchHoldings() {
   try {
     const request = await fetch(URL_BASE + "/data/fetch", {
@@ -98,9 +106,9 @@ function setHoldings(holdings) {
   renderHoldings();
 }
 
-function setRange(range) {
+async function setRange(range) {
   state.range = range;
-  renderAccount();
+  setAccountHistory(await fetchAccountHistory(range));
 }
 
 // Fetches everything from the backend and shows it.
@@ -156,7 +164,7 @@ function renderHoldings() {
       <td>${escapeHtml(stock.name)}<small>${escapeHtml(stock.ticker)}</small></td>
       <td class="num">${stock.volume}</td>
       <td class="num">${formatMoney(stock.price_of_purchase, 2)}</td>
-      <td class="num"><b>${formatMoney(stock.volume * stock.price_of_purhcase, 2)}</b></td>
+      <td class="num"><b>${formatMoney(stock.volume * stock.price_of_purchase, 2)}</b></td>
     </tr>`).join('');
 }
 
@@ -221,7 +229,7 @@ function drawAccountChart(container, points) {
   const hoverArea = svgEl('rect', { x: left, y: top, width: plotWidth, height: plotHeight, fill: 'transparent' }, svg);
   hoverArea.addEventListener('pointermove', event => {
     const mouseX = event.clientX - svg.getBoundingClientRect().left;
-    const index = Math.round((mouseX - left) / plotSAMPLE_HOLDINGSWidth * (points.length - 1));
+    const index = Math.round((mouseX - left) / plotWidth * (points.length - 1));
     showHover(clamp(index, 0, points.length - 1));
   });
   hoverArea.addEventListener('pointerleave', hideHover);
@@ -363,38 +371,5 @@ function svgEl(tag, attributes, parent, text) {
   if (parent) parent.appendChild(element);
   return element;
 }
-
-
-const SAMPLE_USER = { name: 'John Doe', role: 'Admin' };
-
-const SAMPLE_HOLDINGS = [
-  // { ticker: 'AAPL', name: 'Apple Inc.', shares: 40, price: 195.3 },
-  // { ticker: 'MSFT', name: 'Microsoft Corp.', shares: 25, price: 410.75 },
-  // { ticker: 'GOOGL', name: 'Alphabet Inc.', shares: 60, price: 152.4 },
-  // { ticker: 'AMZN', name: 'Amazon.com Inc.', shares: 35, price: 178.9 },
-  // { ticker: 'NVDA', name: 'NVIDIA Corp.', shares: 18, price: 875.2 },
-  // { ticker: 'DIS', name: 'Walt Disney Co.', shares: 50, price: 112.6 },
-];
-
-// 365 days of made-up values that end on today's date and at $375,285
-const SAMPLE_HISTORY = (() => {
-  const days = 365;
-  const endDate = new Date('2026-12-14T00:00:00');
-  let seed = 7;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-
-  let value = 100;
-  const raw = [];
-  for (let i = 0; i < days; i++) {
-    value *= 1 + 0.0035 + (random() - 0.5) * 0.03;
-    raw.push(value);
-  }
-
-  return raw.map((v, i) => {
-    const date = new Date(endDate);
-    date.setDate(endDate.getDate() - (days - 1 - i));
-    return { date: date.toLocaleDateString('en-CA'), value: Math.round(v / raw[days - 1] * 375285) };
-  });
-})();
 
 startApp();

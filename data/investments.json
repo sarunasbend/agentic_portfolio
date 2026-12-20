@@ -40,11 +40,5 @@
         "name": "Alphabet Inc.",
         "price_of_purchase": 328.75,
         "volume": 15
-    },
-    "2026-03-11T14:52:31Z": {
-        "ticker": "BTC",
-        "name": "Bitcoin",
-        "price_of_purchase": 84250.00,
-        "volume": 0.15
     }
 } 
