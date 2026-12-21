@@ -5,10 +5,12 @@ from backend.handler import Handler
 from backend.helper.constants import CHAT_CALL, DATA_CALL, HISTORY_CALL, USER_CALL, SESSION_CALL
 from typing import Final
 from backend.database import Database
+from backend.helper.logger import Logger
 
 app = Flask(__name__)
 handler = Handler()
 handler.setup()
+Logger.setup()
 
 @app.route('/')
 def main():

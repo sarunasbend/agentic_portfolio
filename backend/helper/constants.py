@@ -12,3 +12,4 @@ FETCH_HISTORICAL : Final[str] = "historical"
 MAX_INTERACTIONS : Final[int] = 5
 
 SESSION_PATH : Final[str] = "data"
+LOGGING_PATH : Final[str] = "data/app.log"

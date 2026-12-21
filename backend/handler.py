@@ -5,6 +5,7 @@ from agent.interaction import Interaction
 from .helper import constants
 from .helper.tools import reader, stock
 from .database import Database
+from .helper.logger import Logger
 
 MODEL_NAME = "gemini-3.1-flash-lite"
 
@@ -50,20 +51,22 @@ class Handler:
     def chat(self, **kwargs) -> str:
         last_interaction = None
         current_session = None
+        user_id = kwargs["user_id"]
 
         if "session_id" in kwargs:
             last_interaction = self.database.getLastInteractionID(kwargs["session_id"])
 
             # new session started
             if last_interaction is None:
-                current_session = self.database.insertSession(kwargs["session_id"], kwargs["user_id"])
+                current_session = self.database.insertSession(kwargs["session_id"], user_id)
+                Logger.log_session(user_id=user_id, session_id=kwargs["session_id"])
             else:
                 current_session = kwargs["session_id"]
         else:
             return 
         
         input = kwargs["input"]
-
+        
         kwargs = {
             "model" : MODEL_NAME,
             "input": [
@@ -73,12 +76,12 @@ class Handler:
                 "max_output_tokens" : 200,
             },
         }
-
+        
         if last_interaction:
             kwargs["previous_interaction_id"] = last_interaction
 
         interaction = Interaction()
-        response, tools_used = interaction(self.client, **kwargs)
+        response, tools_used = interaction(self.client, user_id, current_session, **kwargs)
 
         if tools_used is []:
             tools_used = None
@@ -86,6 +89,13 @@ class Handler:
             tools_used = ",".join(tools_used)
         
         self.database.insertInteraction(str(response.id), current_session, input, response.output_text, tools_used)
+        Logger.log_interaction(
+            user_id=user_id,
+            session_id=current_session,
+            interaction_id=last_interaction,
+            input=input,
+            output=response.output_text
+        )        
         return response.output_text
 
     # fetches investment portfolio

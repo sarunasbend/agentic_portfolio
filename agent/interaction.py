@@ -1,9 +1,10 @@
 from backend.helper.tools.stock import Stock
 from backend.helper.tools.reader import JSON_Reader
 from backend.helper.constants import MAX_INTERACTIONS
+from backend.helper.logger import Logger
 
 class Interaction:
-  def __call__(self, client, **kwargs):
+  def __call__(self, client, user_id, session_id, **kwargs):
     kwargs["tools"] = [
       Stock.reader_description,
       Stock.purchase_description,
@@ -32,14 +33,18 @@ class Interaction:
       
       for step in interaction.steps:
         if step.type == "function_call":
-          print(f"{step.name} | {step.arguments}")
-
           tool_called = tool_registry[step.name]
           result = tool_called(**step.arguments)
-          
+  
           tools_used.append(step.name)
-          
-          print(result)
+
+          Logger.log_tool_call(
+            user_id=user_id,
+            session_id=session_id,
+            interaction_id=interaction.id,
+            tool_used=step.name,
+            arguments=step.arguments
+          )
 
           call_id = getattr(step, "call_id", None) or getattr(step, "id")
           function_results.append({
