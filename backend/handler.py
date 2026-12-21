@@ -2,9 +2,9 @@ import os
 from dotenv import load_dotenv, dotenv_values
 from google import genai
 from agent.interaction import Interaction
-from agent.session import Session
 from .helper import constants
 from .helper.tools import reader, stock
+from .database import Database
 
 MODEL_NAME = "gemini-3.1-flash-lite"
 
@@ -17,10 +17,12 @@ if not API_KEY:
 class Handler:
     def __init__(self):
         self.client = None
-        self.session = None
+        self.database = None
         
     def setup(self):
         self.client = genai.Client(api_key=API_KEY)
+        self.database = Database()
+        self.database.setup()
 
     # matches the handler call to the correct task
     def __call__(self, task : str = None, **kwargs):
@@ -38,62 +40,77 @@ class Handler:
             # historical portfolio value call
             case constants.HISTORY_CALL:
                 data = self.fetch_account_history(**kwargs)
-
+            # previous sessions
+            case constants.SESSION_CALL:
+                data = self.fetchPreviousSessions(**kwargs)
+            
         return data
     
     # taking kwargs from the bridge seems kinda unsafe...
     def chat(self, **kwargs) -> str:
-        # @TODO : implement fetches previous
-        # if Session.getSession(kwargs["session_id"]):
-            # pass
-    
-        # new session
-        if not self.session:
-            self.session = Session(kwargs["session_id"])
-            kwargs = {
-                "model" : MODEL_NAME,
-                "input": [
-                    {"type" : "text", "text" : kwargs["input"]}
-                ],
-                "generation_config" : {
-                    "max_output_tokens" : 200,
-                },
-            }
+        last_interaction = None
+        current_session = None
+
+        if "session_id" in kwargs:
+            last_interaction = self.database.getLastInteractionID(kwargs["session_id"])
+
+            # new session started
+            if last_interaction is None:
+                current_session = self.database.insertSession(kwargs["session_id"], kwargs["user_id"])
+            else:
+                current_session = kwargs["session_id"]
         else:
-            last_interaction = self.session.getLastInteraction()
-            kwargs = {
-                "model" : MODEL_NAME,
-                "input": [
-                    {"type" : "text", "text" : kwargs["input"]}
-                ],
-                "generation_config" : {
-                    "max_output_tokens" : 200,
-                },
-                "previous_interaction_id": last_interaction
-            }
+            return 
+        
+        input = kwargs["input"]
+
+        kwargs = {
+            "model" : MODEL_NAME,
+            "input": [
+                {"type" : "text", "text" : input}
+            ],
+            "generation_config" : {
+                "max_output_tokens" : 200,
+            },
+        }
+
+        if last_interaction:
+            kwargs["previous_interaction_id"] = last_interaction
 
         interaction = Interaction()
-        response = interaction(self.client, **kwargs)
-        self.session.addInteraction(response.id, response.output_text)
-        self.session.writeSession()
+        response, tools_used = interaction(self.client, **kwargs)
+
+        if tools_used is []:
+            tools_used = None
+        else:
+            tools_used = ",".join(tools_used)
+        
+        self.database.insertInteraction(str(response.id), current_session, input, response.output_text, tools_used)
         return response.output_text
 
     # fetches investment portfolio
     def fetch_stocks(self, **kwargs):
-        path_to_file = f"{os.getcwd()}/data/{kwargs["path_to_file"]}"
-        data = reader.JSON_Reader.read_json(path_to_file)
-        formatted = stock.Stock.price_at_purchase(data)
-        return formatted
+        stocks = self.database.getAllInvestments(kwargs["user_id"])
+        return stocks
 
     # user info
     def fetch_user(self, **kwargs):
-        path_to_file = f"{os.getcwd()}/data/user.json"
-        data = reader.JSON_Reader.read_json(path_to_file)[str(kwargs['userID'])]
-        return data
+        user = self.database.getUsers(str(kwargs["userID"]))
+        return user[str(kwargs["userID"])]
 
     # historical total value of all investments over the requested period
     def fetch_account_history(self, **kwargs):
-        path_to_file = f"{os.getcwd()}/data/investments.json"
-        data = reader.JSON_Reader.read_json(path_to_file)
-        period = kwargs.get("period", "1Y")
-        return stock.Stock.account_history(investments=data, period=period)
+        stocks = self.database.getAllInvestments(kwargs["user_id"])
+        period = kwargs["period"]
+        return stock.Stock.account_history(investments=stocks, period=period)
+
+    # loads all previous sessions upon loading site
+    def fetchPreviousSessions(self, **kwargs):
+        sessions = self.database.getAllSessionIds(kwargs["user_id"])
+        return [
+            {
+                "session_id": session_id,
+                "interactions": self.database.getAllInteractions(session_id),
+            }
+            for session_id in sessions
+        ]

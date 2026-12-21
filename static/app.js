@@ -1,5 +1,5 @@
 URL_BASE = "http://127.0.0.1:5000"
-const WELCOME_MESSAGE = 'Hi! I’m your portfolio assistant. Ask me about your stocks or your account value.';
+const WELCOME_MESSAGE = 'Hi! I am your portfolio assistant. Ask me about your stocks or your account value.';
 
 async function fetchAccountHistory(range = state.range) {
   try {
@@ -15,6 +15,24 @@ async function fetchAccountHistory(range = state.range) {
     return Array.isArray(parsed.result) ? parsed.result : [];
   } catch (error) {
     console.error("Failed to fetch account history:", error);
+    return [];
+  }
+}
+
+async function fetchPreviousSessions() {
+  try {
+    const response = await fetch(URL_BASE + "/api/sessions", {
+      method: "POST",
+      mode: "cors",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+    });
+    const parsed = await response.json();
+    return Array.isArray(parsed.result) ? parsed.result : [];
+  } catch (error) {
+    console.error("Failed to load previous sessions:", error);
     return [];
   }
 }
@@ -114,8 +132,39 @@ async function setRange(range) {
   setAccountHistory(await fetchAccountHistory(range));
 }
 
+function setPreviousSessions(sessions) {
+  const loadedChats = sessions
+    .filter(session => Array.isArray(session.interactions) && session.interactions.length > 0)
+    .reverse()
+    .map(session => {
+      const firstInput = session.interactions[0].input || '';
+      const title = firstInput.length > 28 ? firstInput.slice(0, 28) + '…' : (firstInput || 'Previous Chat');
+      const messages = [{ role: 'ai', text: WELCOME_MESSAGE }];
+      for (const item of session.interactions) {
+        messages.push({ role: 'user', text: item.input });
+        messages.push({ role: 'ai', text: item.output });
+      }
+      return {
+        id: session.session_id,
+        title,
+        messages,
+        isWaiting: false,
+      };
+    });
+
+  state.chats = [...state.chats, ...loadedChats];
+  renderChatList();
+  renderMessages();
+}
+
 // Fetches everything from the backend and shows it.
 async function loadDashboardData() {
+  try {
+    setPreviousSessions(await fetchPreviousSessions());
+  } catch (error) {
+    console.error('Could not load previous sessions:', error);
+  }
+
   try {
     setUser(await fetchUser());
     setAccountHistory(await fetchAccountHistory());

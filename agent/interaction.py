@@ -25,17 +25,20 @@ class Interaction:
 
     interaction = client.interactions.create(**kwargs)
     current_step = 1
+    tools_used = []
 
     while current_step < MAX_INTERACTIONS:
       function_results = []
-
+      
       for step in interaction.steps:
         if step.type == "function_call":
           print(f"{step.name} | {step.arguments}")
 
           tool_called = tool_registry[step.name]
           result = tool_called(**step.arguments)
-        
+          
+          tools_used.append(step.name)
+          
           print(result)
 
           call_id = getattr(step, "call_id", None) or getattr(step, "id")
@@ -63,4 +66,4 @@ class Interaction:
 
       current_step += 1
 
-    return interaction
+    return interaction, tools_used
