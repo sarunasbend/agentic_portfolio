@@ -37,6 +37,26 @@ async function fetchPreviousSessions() {
   }
 }
 
+async function deleteSession(sessionId) {
+  try {
+    const response = await fetch(URL_BASE + "/api/sessions", {
+      method: "DELETE",
+      mode: "cors",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({session_id: sessionId})
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return await response.json();
+  } catch (error) {
+    console.error("Failed to delete session:", error);
+    return null;
+  }
+}
+
 async function fetchHoldings() {
   try {
     const request = await fetch(URL_BASE + "/data/fetch", {
@@ -343,10 +363,28 @@ function switchChat(chatId) {
   byId('chatInput').focus();
 }
 
+async function handleDeleteChat(chatId) {
+  await deleteSession(chatId);
+  state.chats = state.chats.filter(chat => chat.id !== chatId);
+
+  if (state.chats.length === 0) {
+    createChat();
+    return;
+  }
+  if (state.activeChatId === chatId) {
+    state.activeChatId = state.chats[0].id;
+  }
+  renderChatList();
+  renderMessages();
+}
+
 function renderChatList() {
   const list = byId('chatList');
-  list.innerHTML = state.chats.map(chat =>
-    `<button type="button" class="chat-item ${chat.id === state.activeChatId ? 'on' : ''}" data-chat-id="${escapeHtml(chat.id)}" title="${escapeHtml(chat.title)}">${escapeHtml(chat.title)}</button>`
+  list.innerHTML = state.chats.map(chat => `
+    <div class="chat-item ${chat.id === state.activeChatId ? 'on' : ''}" data-chat-id="${escapeHtml(chat.id)}" title="${escapeHtml(chat.title)}" role="listitem">
+      <span class="chat-item-title">${escapeHtml(chat.title)}</span>
+      <button type="button" class="chat-delete" data-delete-id="${escapeHtml(chat.id)}" aria-label="Delete chat" title="Delete chat">&times;</button>
+    </div>`
   ).join('');
 }
 
@@ -436,6 +474,12 @@ function startApp() {
   byId('chatForm').addEventListener('submit', handleChatSubmit);
   byId('newChatBtn').addEventListener('click', createChat);
   byId('chatList').addEventListener('click', event => {
+    const deleteBtn = event.target.closest('.chat-delete');
+    if (deleteBtn && deleteBtn.dataset.deleteId) {
+      event.stopPropagation();
+      handleDeleteChat(deleteBtn.dataset.deleteId);
+      return;
+    }
     const item = event.target.closest('.chat-item');
     if (item && item.dataset.chatId) switchChat(item.dataset.chatId);
   });

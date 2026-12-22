@@ -55,6 +55,14 @@ class Logger:
         pass
 
     @staticmethod
+    def log_data_delete(
+        user_id : int,
+        session_id: str
+    ) -> None:
+        """Logs any deleted data from database"""
+        Logger._logger.info(f"User={user_id} deleted Session={session_id}")
+        
+    @staticmethod
     def log_data_write() -> None:
         """Logs any writes from database"""
         # @TODO : implement

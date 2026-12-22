@@ -44,7 +44,10 @@ class Handler:
             # previous sessions
             case constants.SESSION_CALL:
                 data = self.fetchPreviousSessions(**kwargs)
-            
+            # deletes session
+            case constants.DELETE_SESSION_CALL:
+                data = self.deleteSession(**kwargs)
+        
         return data
     
     # taking kwargs from the bridge seems kinda unsafe...
@@ -124,3 +127,9 @@ class Handler:
             }
             for session_id in sessions
         ]
+
+    # deletes a given session
+    def deleteSession(self, **kwargs):
+        success = self.database.deleteSession(kwargs["session_id"])
+        Logger.log_data_delete(kwargs["user_id"], kwargs["session_id"])
+        return success

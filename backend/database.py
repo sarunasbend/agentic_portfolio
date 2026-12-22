@@ -291,3 +291,15 @@ class Database:
             }
             for name, role in self.cursor.fetchall()
         }
+
+    def deleteSession(self, session_id : str) -> bool:
+        """deletes a session, and all of its interactions"""
+        try:
+            self.cursor.execute(
+                "DELETE FROM sessions WHERE session_id= ?",
+                (session_id,),
+            )
+            self.connection.commit()
+            return True;
+        except Exception:
+            return False
