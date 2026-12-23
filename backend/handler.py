@@ -6,6 +6,7 @@ from .helper import constants
 from .helper.tools import reader, stock
 from .database import Database
 from .helper.logger import Logger
+from agent.agent import Agent
 
 MODEL_NAME = "gemini-3.1-flash-lite"
 
@@ -21,7 +22,8 @@ class Handler:
         self.database = None
         
     def setup(self):
-        self.client = genai.Client(api_key=API_KEY)
+        self.client = Agent(API_KEY=API_KEY)
+        self.client.setup()
         self.database = Database()
         self.database.setup()
 
@@ -52,6 +54,7 @@ class Handler:
     
     # taking kwargs from the bridge seems kinda unsafe...
     def chat(self, **kwargs) -> str:
+        request = {}
         last_interaction = None
         current_session = None
         user_id = kwargs["user_id"]
@@ -67,36 +70,25 @@ class Handler:
                 current_session = kwargs["session_id"]
         else:
             return 
-        
-        input = kwargs["input"]
-        
-        kwargs = {
-            "model" : MODEL_NAME,
-            "input": [
-                {"type" : "text", "text" : input}
-            ],
-            "generation_config" : {
-                "max_output_tokens" : 200,
-            },
-        }
-        
-        if last_interaction:
-            kwargs["previous_interaction_id"] = last_interaction
 
-        interaction = Interaction()
-        response, tools_used = interaction(self.client, user_id, current_session, **kwargs)
+        if last_interaction is not None:
+            request["previous_interaction_id"] = last_interaction
+
+        request["input"] = kwargs["input"]
+        
+        response, tools_used = self.client.chat(user_id, current_session, **request)
 
         if tools_used is []:
             tools_used = None
         else:
             tools_used = ",".join(tools_used)
         
-        self.database.insertInteraction(str(response.id), current_session, input, response.output_text, tools_used)
+        self.database.insertInteraction(str(response.id), current_session, request["input"], response.output_text, tools_used)
         Logger.log_interaction(
             user_id=user_id,
             session_id=current_session,
             interaction_id=last_interaction,
-            input=input,
+            input=request["input"],
             output=response.output_text
         )        
         return response.output_text

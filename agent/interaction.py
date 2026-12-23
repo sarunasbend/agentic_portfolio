@@ -1,29 +1,8 @@
-from backend.helper.tools.stock import Stock
-from backend.helper.tools.reader import JSON_Reader
 from backend.helper.constants import MAX_INTERACTIONS
 from backend.helper.logger import Logger
 
 class Interaction:
-  def __call__(self, client, user_id, session_id, **kwargs):
-    kwargs["tools"] = [
-      Stock.reader_description,
-      Stock.purchase_description,
-      Stock.current_description,
-      Stock.add_stock_description,
-      Stock.history_description,
-      JSON_Reader.description,
-    ]
-
-    # available tools
-    tool_registry = {
-      "stock_reader" : Stock.stock_reader,
-      "price_at_purchase" : Stock.price_at_purchase,
-      "current_price" : Stock.current_price,
-      "add_stock" : Stock.add_stock,
-      "account_history" : Stock.account_history,
-      "json_reader" : JSON_Reader.read_json
-    }
-
+  def __call__(self, client, user_id, session_id, tool_registry, **kwargs):
     interaction = client.interactions.create(**kwargs)
     current_step = 1
     tools_used = []
