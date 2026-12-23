@@ -9,7 +9,7 @@ class Interaction:
 
     while current_step < MAX_INTERACTIONS:
       function_results = []
-      
+
       for step in interaction.steps:
         if step.type == "function_call":
           tool_called = tool_registry[step.name]
@@ -36,17 +36,10 @@ class Interaction:
       if not function_results:
         break
 
-      interaction = client.interactions.create(
-        model=kwargs["model"],
-        tools=kwargs["tools"],
-        previous_interaction_id=interaction.id,
-        input=[{
-            "type" : "function_result",
-            "name" : step.name,
-            "result" : str(result),
-            "call_id": call_id 
-          }],
-      )
+      kwargs["previous_interaction_id"] = interaction.id
+      del kwargs["input"]
+      
+      interaction = client.interactions.create(**kwargs,input=function_results)
 
       current_step += 1
 

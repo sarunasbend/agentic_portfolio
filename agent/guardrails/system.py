@@ -15,4 +15,6 @@ class System:
             5. Account History - eturns the daily total value of all user investments over the requested period.
             6. JSON Reader - Reads the contents of a JSON file given a specified path.
         Upon every interaction determine whether a interaction can be completed through the one of these tools.
+
+        You must verify any figures with tools rather than basing it from your outputs.
     """

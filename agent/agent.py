@@ -46,11 +46,12 @@ class Agent:
 
     def chat(self, user_id, session_id, **kwargs) -> str:
         """Interaction with client"""
+        request = self.interaction_config
 
         if "previous_interaction_id" in kwargs:
-            self.interaction_config["previous_interaction_id"] = kwargs["previous_interaction_id"]
+            request["previous_interaction_id"] = kwargs["previous_interaction_id"]
 
-        self.interaction_config["input"] = [{"type" : "text", "text" : kwargs["input"]}]
+        request["input"] = [{"type" : "text", "text" : kwargs["input"]}]
 
         interaction = Interaction()
 

@@ -12,7 +12,10 @@ async function fetchAccountHistory(range = state.range) {
       body: JSON.stringify({ period: range }),
     });
     const parsed = await response.json();
-    return Array.isArray(parsed.result) ? parsed.result : [];
+    const result = parsed.result;
+    if (Array.isArray(result)) return result;
+    if (result && typeof result === "object") return Object.values(result);
+    return [];
   } catch (error) {
     console.error("Failed to fetch account history:", error);
     return [];
@@ -30,7 +33,10 @@ async function fetchPreviousSessions() {
       body: JSON.stringify({}),
     });
     const parsed = await response.json();
-    return Array.isArray(parsed.result) ? parsed.result : [];
+    const result = parsed.result;
+    if (Array.isArray(result)) return result;
+    if (result && typeof result === "object") return Object.values(result);
+    return [];
   } catch (error) {
     console.error("Failed to load previous sessions:", error);
     return [];
@@ -65,17 +71,17 @@ async function fetchHoldings() {
       headers : {
         "Content-Type" : "application/json",
       },
-      body: JSON.stringify("investments.json"),
+      body: JSON.stringify({}),
     });
-    const result = await request.json();
-
-    const parsed = JSON.parse(JSON.stringify(result));
-    console.log(parsed)
-    return parsed.result;
+    const parsed = await request.json();
+    console.log(parsed);
+    const result = parsed.result;
+    if (Array.isArray(result)) return result;
+    if (result && typeof result === "object") return Object.values(result);
+    return [];
   } catch (error) {
-    console.error(error);
-    await wait(800);
-    return 'This is a placeholder reply. Connect sendChatMessage() to your AI backend.';
+    console.error("Failed to fetch holdings:", error);
+    return [];
   }
 }
 

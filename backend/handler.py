@@ -107,7 +107,7 @@ class Handler:
     def fetch_account_history(self, **kwargs):
         stocks = self.database.getAllInvestments(kwargs["user_id"])
         period = kwargs["period"]
-        return stock.Stock.account_history(investments=stocks, period=period)
+        return stock.Stock.account_history(user_id=kwargs["user_id"], investments=stocks, period=period)
 
     # loads all previous sessions upon loading site
     def fetchPreviousSessions(self, **kwargs):

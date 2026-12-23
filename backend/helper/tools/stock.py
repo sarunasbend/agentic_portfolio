@@ -1,9 +1,34 @@
 from datetime import datetime, timezone
-import os
 import yfinance as yf
-from backend.helper.tools.reader import JSON_Reader
+from backend.database import Database
 
-DEFAULT_INVESTMENTS_PATH = os.path.join("data", "investments.json")
+def _load_investments_from_db(user_id: int) -> dict:
+    """Loads all investments for a user from the SQLite database."""
+    db = Database()
+    db.setup()
+    try:
+        return db.getAllInvestments(user_id)
+    finally:
+        db.connection.close()
+
+
+def _insert_investment_to_db(
+    user_id: int,
+    ticker: str,
+    name: str,
+    price_of_purchase: float,
+    volume: float,
+    purchased_at: str,
+) -> int:
+    """Inserts a new investment for a user into the SQLite database."""
+    db = Database()
+    db.setup()
+    try:
+        return db.insertInvestment(user_id, ticker, name, price_of_purchase, volume, purchased_at)
+    finally:
+        db.connection.close()
+
+
 TICKER_ALIASES = {
     "BTC": "BTC-USD",
     "ETH": "ETH-USD",
@@ -65,17 +90,17 @@ class Stock:
             "properties": {
                 "investment": {
                     "type": "object",
-                    "description": "Optional dictionary of investments keyed by ISO timestamp. Defaults to data/investments.json.",
+                    "description": "Optional dictionary of investments keyed by ISO timestamp. Defaults to the database.",
                 }
             },
         },
     }
 
     @staticmethod
-    def price_at_purchase(investment: dict = None) -> list:
+    def price_at_purchase(investment: dict, user_id : int) -> list:
         """The price of investments at time of purchase."""
         if investment is None:
-            investment = JSON_Reader.read_json(DEFAULT_INVESTMENTS_PATH)
+            investment = _load_investments_from_db(user_id)
 
         out = []
         for key, value in investment.items():
@@ -98,17 +123,17 @@ class Stock:
             "properties": {
                 "investments": {
                     "type": "object",
-                    "description": "Optional dictionary of investments keyed by ISO timestamp. Defaults to data/investments.json.",
+                    "description": "Optional dictionary of investments keyed by ISO timestamp. Defaults to the database.",
                 }
             },
         },
     }
 
     @staticmethod
-    def current_price(investments: dict = None) -> list:
+    def current_price(investments: dict, user_id: int) -> list:
         """The price and current value of investments given current market prices."""
         if investments is None:
-            investments = JSON_Reader.read_json(DEFAULT_INVESTMENTS_PATH)
+            investments = _load_investments_from_db(user_id)
 
         out = []
         for key, value in investments.items():
@@ -141,7 +166,7 @@ class Stock:
     add_stock_description = {
         "type": "function",
         "name": "add_stock",
-        "description": "Dynamically adds a new stock/investment entry to data/investments.json.",
+        "description": "Dynamically adds a new stock/investment entry to the database.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -167,8 +192,8 @@ class Stock:
     }
 
     @staticmethod
-    def add_stock(ticker: str, name: str, price_of_purchase: float, volume: float, path_to_file: str = DEFAULT_INVESTMENTS_PATH) -> dict:
-        """Validates and appends a new investment entry to the investments JSON file."""
+    def add_stock(ticker: str, name: str, price_of_purchase: float, volume: float, user_id: int) -> dict:
+        """Validates and inserts a new investment entry into the SQLite database."""
         ticker = ticker.strip().upper()
         name = name.strip()
         price_of_purchase = float(price_of_purchase)
@@ -181,10 +206,15 @@ class Stock:
         if volume <= 0:
             return {"error": "'volume' must be greater than 0."}
 
-        investments = JSON_Reader.read_json(path_to_file) if os.path.exists(path_to_file) else {}
         timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        while timestamp in investments:
-            timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        investment_id = _insert_investment_to_db(
+            user_id=user_id,
+            ticker=ticker,
+            name=name,
+            price_of_purchase=price_of_purchase,
+            volume=volume,
+            purchased_at=timestamp,
+        )
 
         entry = {
             "ticker": ticker,
@@ -192,10 +222,7 @@ class Stock:
             "price_of_purchase": price_of_purchase,
             "volume": volume,
         }
-        investments[timestamp] = entry
-        JSON_Reader.write_json(path_to_file, investments)
-
-        return {"status": "added", "timestamp": timestamp, "investment": entry}
+        return {"status": "added", "investment_id": investment_id, "timestamp": timestamp, "investment": entry}
 
     history_description = {
         "type": "function",
@@ -213,10 +240,10 @@ class Stock:
     }
 
     @staticmethod
-    def account_history(investments: dict = None, period: str = "1Y") -> list:
+    def account_history(investments: dict, period: str, user_id: int) -> list:
         """Returns daily total portfolio value over the requested period as [{'date': 'YYYY-MM-DD', 'value': float}, ...]."""
         if investments is None:
-            investments = JSON_Reader.read_json(DEFAULT_INVESTMENTS_PATH)
+            investments = _load_investments_from_db(user_id)
 
         yf_period = RANGE_TO_PERIOD.get(period, "1y")
         all_dates = set()
