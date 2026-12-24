@@ -49,7 +49,13 @@ class Handler:
             # deletes session
             case constants.DELETE_SESSION_CALL:
                 data = self.deleteSession(**kwargs)
-        
+            # current account fetch
+            case constants.CURRENT_ACCOUNT_CALL:
+                data = self.loadCurrentAccount(**kwargs)
+            # savings account fetch
+            case constants.SAVINGS_ACCOUNT_CALL:
+                data = self.loadSavingAccount(**kwargs)
+
         return data
     
     # taking kwargs from the bridge seems kinda unsafe...
@@ -125,3 +131,25 @@ class Handler:
         success = self.database.deleteSession(kwargs["session_id"])
         Logger.log_data_delete(kwargs["user_id"], kwargs["session_id"])
         return success
+
+    # loads current account
+    def loadCurrentAccount(self, **kwargs):
+        accounts = self.database.getCurrentAccounts(kwargs["user_id"])
+        account = accounts[0] if accounts else None
+        transactions = (
+            self.database.getCurrentTransactions(account["current_account_id"])
+            if account
+            else []
+        )
+        return {"account": account, "transactions": transactions}
+
+    # loads savings account
+    def loadSavingAccount(self, **kwargs):
+        accounts = self.database.getSavingsAccounts(kwargs["user_id"])
+        account = accounts[0] if accounts else None
+        transactions = (
+            self.database.getSavingsTransactions(account["savings_account_id"])
+            if account
+            else []
+        )
+        return {"account": account, "transactions": transactions}

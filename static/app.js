@@ -127,16 +127,86 @@ async function sendChatMessage(text, sessionId) {
   return result;
 }
 
+async function fetchCurrent() {
+  try {
+    const response = await fetch(URL_BASE + "/api/account/current", {
+      method: "POST",
+      mode: "cors",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const parsed = await response.json();
+    return parsed.result || { account: null, transactions: [] };
+  } catch (error) {
+    console.error("Failed to fetch current account:", error);
+    return { account: null, transactions: [] };
+  }
+}
+
+async function fetchSavings() {
+  try {
+    const response = await fetch(URL_BASE + "/api/account/savings", {
+      method: "POST",
+      mode: "cors",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const parsed = await response.json();
+    return parsed.result || { account: null, transactions: [] };
+  } catch (error) {
+    console.error("Failed to fetch savings account:", error);
+    return { account: null, transactions: [] };
+  }
+}
+
 const state = {
   user: { name: '', role: '' },
   history: [],      // [{ date, value }]
   historyLoaded: false,
   holdings: [],     // one per purchase: [{ timestamp, ticker, name, volume, price_of_purchase, current_price? }]
   holdingsLoaded: false,
+  currentAccount: null,
+  currentTransactions: [],
+  savingsAccount: null,
+  savingsTransactions: [],
   range: '1Y',      // selected graph range
   chats: [],        // [{ id, title, messages: [{ role, text }], isWaiting, hasFailed }]
   activeChatId: null,
 };
+
+function setCurrentAccountData(data) {
+  state.currentAccount = data?.account || null;
+  state.currentTransactions = Array.isArray(data?.transactions) ? data.transactions : [];
+  renderCashFlow();
+  renderCurrentCategories();
+  renderTransactions();
+  renderCurrentTransactions();
+  const currentEl = byId('accountCurrent');
+  if (currentEl && state.currentAccount) {
+    currentEl.textContent = formatMoney(state.currentAccount.balance, 2);
+  }
+  const latestInvestment = state.history.length ? state.history[state.history.length - 1].value : 0;
+  renderNetWorth(latestInvestment);
+}
+
+function setSavingsAccountData(data) {
+  state.savingsAccount = data?.account || null;
+  state.savingsTransactions = Array.isArray(data?.transactions) ? data.transactions : [];
+  renderSavingsTransactions();
+  renderSavingsChart();
+  const savingsEl = byId('accountSavings');
+  if (savingsEl && state.savingsAccount) {
+    savingsEl.textContent = formatMoney(state.savingsAccount.balance, 2);
+  }
+  const latestInvestment = state.history.length ? state.history[state.history.length - 1].value : 0;
+  renderNetWorth(latestInvestment);
+}
 
 function setUser(user) {
   state.user = user;
@@ -199,6 +269,8 @@ async function loadDashboardData() {
 
   try {
     setUser(await fetchUser());
+    setCurrentAccountData(await fetchCurrent());
+    setSavingsAccountData(await fetchSavings());
     setAccountHistory(await fetchAccountHistory());
     setHoldings(await fetchHoldings());
   } catch (error) {
@@ -222,38 +294,39 @@ function renderUser() {
   byId('userInitials').textContent = name.split(' ').map(word => word[0]).join('');
 }
 
-const SAMPLE_CURRENT_ACCOUNT = 4820.50;
-const SAMPLE_SAVINGS_ACCOUNT = 8450.00;
-const SAMPLE_MONTHLY_INCOME = 3200.00;
-const SAMPLE_MONTHLY_SPENDING = 1642.30;
-
 function renderNetWorth(investmentValue = 0) {
   const netWorthEl = byId('moneyBalance');
   if (!netWorthEl) return;
-  const total = SAMPLE_CURRENT_ACCOUNT + SAMPLE_SAVINGS_ACCOUNT + investmentValue;
+  const currentBalance = state.currentAccount ? Number(state.currentAccount.balance) : 0;
+  const savingsBalance = state.savingsAccount ? Number(state.savingsAccount.balance) : 0;
+  const total = currentBalance + savingsBalance + investmentValue;
   netWorthEl.textContent = formatMoney(total, 2);
 
   // Coloured bar and percentages showing how the net worth is split between accounts
   const accounts = [
-    { key: 'current', id: 'accountCurrent', value: SAMPLE_CURRENT_ACCOUNT },
-    { key: 'savings', id: 'accountSavings', value: SAMPLE_SAVINGS_ACCOUNT },
+    { key: 'current', id: 'accountCurrent', value: currentBalance },
+    { key: 'savings', id: 'accountSavings', value: savingsBalance },
     { key: 'investments', id: 'accountInvestment', value: investmentValue },
   ].filter(account => account.value > 0);
   byId('moneySplit').innerHTML = accounts.map(account =>
     `<span class="${account.key}" style="flex: ${account.value} 1 0;"></span>`
   ).join('');
   accounts.forEach(account => {
-    byId(account.id + 'Share').textContent = `${(account.value / total * 100).toFixed(1)}% of net worth`;
+    byId(account.id + 'Share').textContent = total > 0 ? `${(account.value / total * 100).toFixed(1)}% of net worth` : '0.0% of net worth';
   });
 }
 
 function renderCashFlow() {
-  const spent = SAMPLE_MONTHLY_SPENDING / SAMPLE_MONTHLY_INCOME * 100;
-  byId('moneyIncome').textContent = formatMoney(SAMPLE_MONTHLY_INCOME, 2);
-  byId('moneySpending').textContent = formatMoney(SAMPLE_MONTHLY_SPENDING, 2);
-  byId('moneyLeftOver').textContent = formatMoney(SAMPLE_MONTHLY_INCOME - SAMPLE_MONTHLY_SPENDING, 2);
+  const income = state.currentAccount ? Number(state.currentAccount.monthly_inflow) : 0;
+  const spending = state.currentAccount ? Number(state.currentAccount.monthly_outflow) : 0;
+  const spent = income > 0 ? spending / income * 100 : 0;
+  byId('moneyIncome').textContent = formatMoney(income, 2);
+  byId('moneySpending').textContent = formatMoney(spending, 2);
+  byId('moneyLeftOver').textContent = formatMoney(income - spending, 2);
   byId('moneySpentBar').style.width = `${clamp(spent, 0, 100)}%`;
-  byId('moneySpentText').textContent = `You have spent ${Math.round(spent)}% of this month's income`;
+  byId('moneySpentText').textContent = income > 0
+    ? `You have spent ${Math.round(spent)}% of this month's income`
+    : 'No income recorded yet';
 }
 
 function renderAccount() {
@@ -734,8 +807,23 @@ let activeHoldingSort = 'value';
 function renderCurrentCategories() {
   const container = byId('currentCategories');
   if (!container) return;
-  const max = Math.max(...SAMPLE_CATEGORIES.map(c => c.amount), 1);
-  container.innerHTML = SAMPLE_CATEGORIES.map(cat => `
+  const totals = {};
+  for (const tx of state.currentTransactions) {
+    if (tx.type !== 'outgoing') continue;
+    const cat = tx.category || 'Other';
+    totals[cat] = (totals[cat] || 0) + Number(tx.amount);
+  }
+  const categories = Object.entries(totals)
+    .map(([name, amount]) => ({ name, amount }))
+    .sort((a, b) => b.amount - a.amount);
+
+  if (categories.length === 0) {
+    container.innerHTML = '<div class="muted">No spending categories yet.</div>';
+    return;
+  }
+
+  const max = Math.max(...categories.map(c => c.amount), 1);
+  container.innerHTML = categories.map(cat => `
     <div>
       <div class="category-row">
         <span>${escapeHtml(cat.name)}</span>
@@ -773,15 +861,15 @@ function renderTransactionList(listId, transactions, filter) {
 }
 
 function renderTransactions() {
-  renderTransactionList('transactionHistory', SAMPLE_TRANSACTIONS, activeTransactionFilter);
+  renderTransactionList('transactionHistory', state.currentTransactions.slice(0, 5), activeTransactionFilter);
 }
 
 function renderCurrentTransactions() {
-  renderTransactionList('currentTransactionHistory', SAMPLE_CURRENT_TRANSACTIONS, activeCurrentFilter);
+  renderTransactionList('currentTransactionHistory', state.currentTransactions, activeCurrentFilter);
 }
 
 function renderSavingsTransactions() {
-  renderTransactionList('savingsTransactionHistory', SAMPLE_SAVINGS_TRANSACTIONS, activeSavingsFilter);
+  renderTransactionList('savingsTransactionHistory', state.savingsTransactions, activeSavingsFilter);
 }
 
 function renderSavingsChart() {

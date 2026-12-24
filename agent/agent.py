@@ -2,6 +2,7 @@ from google import genai
 from dotenv import load_dotenv, dotenv_values
 from backend.helper.tools.stock import Stock
 from backend.helper.tools.reader import JSON_Reader
+from backend.helper.tools.user import User
 from agent.guardrails.system import System
 from backend.helper.logger import Logger
 from typing import Optional
@@ -30,6 +31,9 @@ class Agent:
                 Stock.add_stock_description,
                 Stock.history_description,
                 JSON_Reader.description,
+                User.current_description,
+                User.savings_description,
+                User.transaction_description
             ]
 
             self.tool_registry = {
@@ -38,7 +42,10 @@ class Agent:
                 "current_price" : Stock.current_price,
                 "add_stock" : Stock.add_stock,
                 "account_history" : Stock.account_history,
-                "json_reader" : JSON_Reader.read_json
+                "json_reader" : JSON_Reader.read_json,
+                "current_transaction_history" : User.currentTransactionHistory,
+                "savings_transaction_history" : User.savingsTransactionHistory,
+                "transaction_history" : User.transactionHistory
             }
 
         if max_tokens is not None:

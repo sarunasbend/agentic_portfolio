@@ -1,0 +1,34 @@
+{
+  "current_account": {
+    "user_id": 1,
+    "name": "Current Account",
+    "balance": 4820.50,
+    "monthly_inflow": 3350.00,
+    "monthly_outflow": 1642.30,
+    "transactions": [
+      { "description": "Employer Payroll", "category": "Income", "date": "2026-12-20", "status": "Completed", "type": "incoming", "amount": 3200.00 },
+      { "description": "FreshMart Supermarket", "category": "Groceries", "date": "2026-12-19", "status": "Completed", "type": "outgoing", "amount": 84.50 },
+      { "description": "Freelance Client Refund", "category": "Income", "date": "2026-12-17", "status": "Completed", "type": "incoming", "amount": 150.00 },
+      { "description": "GridPower Energy", "category": "Bills & Utilities", "date": "2026-12-15", "status": "Completed", "type": "outgoing", "amount": 112.80 },
+      { "description": "Corner Coffee Co.", "category": "Dining", "date": "2026-12-14", "status": "Completed", "type": "outgoing", "amount": 6.40 },
+      { "description": "Metro Rail Pass", "category": "Transport", "date": "2026-12-10", "status": "Completed", "type": "outgoing", "amount": 68.00 },
+      { "description": "City Apartments", "category": "Housing", "date": "2026-12-01", "status": "Completed", "type": "outgoing", "amount": 1100.00 },
+      { "description": "Transfer to Savings", "category": "Savings", "date": "2026-12-01", "status": "Completed", "type": "outgoing", "amount": 500.00 }
+    ]
+  },
+  "savings_account": {
+    "user_id": 1,
+    "name": "Savings Account",
+    "balance": 8450.00,
+    "interest_rate": 4.25,
+    "total_deposited": 8600.00,
+    "transactions": [
+      { "description": "Monthly auto-deposit", "date": "2026-12-01", "type": "deposit", "amount": 500.00 },
+      { "description": "Interest paid (4.25% AER)", "date": "2026-11-30", "type": "deposit", "amount": 30.00 },
+      { "description": "Car repair withdrawal", "date": "2026-11-18", "type": "withdrawal", "amount": 150.00 },
+      { "description": "Monthly auto-deposit", "date": "2026-11-01", "type": "deposit", "amount": 500.00 },
+      { "description": "Interest paid (4.25% AER)", "date": "2026-10-31", "type": "deposit", "amount": 26.50 },
+      { "description": "Monthly auto-deposit", "date": "2026-10-01", "type": "deposit", "amount": 500.00 }
+    ]
+  }
+}
