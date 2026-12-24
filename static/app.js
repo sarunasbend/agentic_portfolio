@@ -1,5 +1,10 @@
 URL_BASE = "http://127.0.0.1:5000"
-const WELCOME_MESSAGE = 'Hi! I am your portfolio assistant. Ask me about your stocks or your account value.';
+const CHAT_STARTERS = [
+  'Help me build a monthly budget',
+  'How big should my emergency fund be?',
+  'How do I set a savings goal I can stick to?',
+  'Should I pay off debt or save first?',
+];
 
 async function fetchAccountHistory(range = state.range) {
   try {
@@ -74,7 +79,6 @@ async function fetchHoldings() {
       body: JSON.stringify({}),
     });
     const parsed = await request.json();
-    console.log(parsed);
     const result = parsed.result;
     if (Array.isArray(result)) return result;
     if (result && typeof result === "object") return Object.values(result);
@@ -107,34 +111,30 @@ async function fetchUser() {
   }
 }
 
-// Sends the user's chat message to your AI and returns its reply as a string.
+// Sends the user's chat message to your AI and returns its reply as a string. Throws if there is no reply.
 async function sendChatMessage(text, sessionId) {
-  try {
-    const request = await fetch(URL_BASE + "/api/chat", {
-      method: "POST",
-      mode: "cors",
-      headers : {
-        "Content-Type" : "application/json",
-      },
-      body: JSON.stringify({message : text, session_id: sessionId}),
-    });
-    const result = await request.json();
-
-    const parsed = JSON.parse(JSON.stringify(result));
-    return parsed.result;
-  } catch (error) {
-    console.error(error);
-    await wait(800);
-    return 'This is a placeholder reply. Connect sendChatMessage() to your AI backend.';
-  }
+  const response = await fetch(URL_BASE + "/api/chat", {
+    method: "POST",
+    mode: "cors",
+    headers : {
+      "Content-Type" : "application/json",
+    },
+    body: JSON.stringify({message : text, session_id: sessionId}),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const { result } = await response.json();
+  if (!result) throw new Error('The coach returned an empty reply');
+  return result;
 }
 
 const state = {
   user: { name: '', role: '' },
   history: [],      // [{ date, value }]
-  holdings: [],     // [{ ticker, name, shares, price }]
+  historyLoaded: false,
+  holdings: [],     // one per purchase: [{ timestamp, ticker, name, volume, price_of_purchase, current_price? }]
+  holdingsLoaded: false,
   range: '1Y',      // selected graph range
-  chats: [],        // [{ id, title, messages: [{ role, text }], isWaiting }]
+  chats: [],        // [{ id, title, messages: [{ role, text }], isWaiting, hasFailed }]
   activeChatId: null,
 };
 
@@ -145,17 +145,22 @@ function setUser(user) {
 
 function setAccountHistory(history) {
   state.history = history;
+  state.historyLoaded = true;
   renderAccount();
 }
 
 function setHoldings(holdings) {
   state.holdings = holdings;
+  state.holdingsLoaded = true;
   renderHoldings();
+  if (state.range === 'ALL') renderAccount(); // 'ALL' starts at the first purchase
 }
 
 async function setRange(range) {
   state.range = range;
-  setAccountHistory(await fetchAccountHistory(range));
+  renderRangeButtons();
+  const history = await fetchAccountHistory(range);
+  if (state.range === range) setAccountHistory(history); // ignore if another range was picked meanwhile
 }
 
 function setPreviousSessions(sessions) {
@@ -164,8 +169,8 @@ function setPreviousSessions(sessions) {
     .reverse()
     .map(session => {
       const firstInput = session.interactions[0].input || '';
-      const title = firstInput.length > 28 ? firstInput.slice(0, 28) + '…' : (firstInput || 'Previous Chat');
-      const messages = [{ role: 'ai', text: WELCOME_MESSAGE }];
+      const title = firstInput.length > 28 ? firstInput.slice(0, 28) + '…' : (firstInput || 'Previous chat');
+      const messages = [];
       for (const item of session.interactions) {
         messages.push({ role: 'user', text: item.input });
         messages.push({ role: 'ai', text: item.output });
@@ -175,6 +180,7 @@ function setPreviousSessions(sessions) {
         title,
         messages,
         isWaiting: false,
+        hasFailed: false,
       };
     });
 
@@ -206,6 +212,7 @@ function renderAll() {
   renderUser();
   renderAccount();
   renderHoldings();
+  renderSavingsChart();
 }
 
 function renderUser() {
@@ -215,35 +222,164 @@ function renderUser() {
   byId('userInitials').textContent = name.split(' ').map(word => word[0]).join('');
 }
 
+const SAMPLE_CURRENT_ACCOUNT = 4820.50;
+const SAMPLE_SAVINGS_ACCOUNT = 8450.00;
+const SAMPLE_MONTHLY_INCOME = 3200.00;
+const SAMPLE_MONTHLY_SPENDING = 1642.30;
+
+function renderNetWorth(investmentValue = 0) {
+  const netWorthEl = byId('moneyBalance');
+  if (!netWorthEl) return;
+  const total = SAMPLE_CURRENT_ACCOUNT + SAMPLE_SAVINGS_ACCOUNT + investmentValue;
+  netWorthEl.textContent = formatMoney(total, 2);
+
+  // Coloured bar and percentages showing how the net worth is split between accounts
+  const accounts = [
+    { key: 'current', id: 'accountCurrent', value: SAMPLE_CURRENT_ACCOUNT },
+    { key: 'savings', id: 'accountSavings', value: SAMPLE_SAVINGS_ACCOUNT },
+    { key: 'investments', id: 'accountInvestment', value: investmentValue },
+  ].filter(account => account.value > 0);
+  byId('moneySplit').innerHTML = accounts.map(account =>
+    `<span class="${account.key}" style="flex: ${account.value} 1 0;"></span>`
+  ).join('');
+  accounts.forEach(account => {
+    byId(account.id + 'Share').textContent = `${(account.value / total * 100).toFixed(1)}% of net worth`;
+  });
+}
+
+function renderCashFlow() {
+  const spent = SAMPLE_MONTHLY_SPENDING / SAMPLE_MONTHLY_INCOME * 100;
+  byId('moneyIncome').textContent = formatMoney(SAMPLE_MONTHLY_INCOME, 2);
+  byId('moneySpending').textContent = formatMoney(SAMPLE_MONTHLY_SPENDING, 2);
+  byId('moneyLeftOver').textContent = formatMoney(SAMPLE_MONTHLY_INCOME - SAMPLE_MONTHLY_SPENDING, 2);
+  byId('moneySpentBar').style.width = `${clamp(spent, 0, 100)}%`;
+  byId('moneySpentText').textContent = `You have spent ${Math.round(spent)}% of this month's income`;
+}
+
 function renderAccount() {
   renderRangeButtons();
-  if (state.history.length === 0) return;
+  const points = getVisibleHistory();
+  if (points.length === 0) {
+    renderNetWorth(0);
+    byId('accountValue').textContent = '—';
+    byId('accountChange').innerHTML = '';
+    const message = state.historyLoaded ? 'Price history is unavailable right now.' : 'Loading price history…';
+    byId('accountChart').innerHTML = `<div class="chart-message">${message}</div>`;
+    return;
+  }
 
-  const visiblePoints = state.history.slice(-RANGES[state.range]);
-  const first = visiblePoints[0].value;
-  const last = visiblePoints[visiblePoints.length - 1].value;
+  const first = points[0].value;
+  const last = points[points.length - 1].value;
 
-  byId('accountValue').textContent = formatMoney(last);
+  byId('accountValue').textContent = formatMoney(last, 2);
+  byId('accountInvestment').textContent = formatMoney(last, 2);
+  renderNetWorth(last);
   byId('accountChange').innerHTML = changeBadge(percentChange(first, last)) +
-    ` <span class="muted">${state.range === 'ALL' ? 'all time' : 'past ' + state.range}</span>`;
+    ` <span class="muted">since ${formatDate(points[0].date, true)}</span>`;
 
-  drawAccountChart(byId('accountChart'), visiblePoints);
+  drawAccountChart(byId('accountChart'), points);
+}
+
+// The history for the selected range. 'ALL' starts at the first purchase, because
+// the backend returns prices from long before the user owned anything.
+function getVisibleHistory() {
+  if (state.range !== 'ALL') return state.history.slice(-RANGES[state.range]);
+  const purchaseDates = state.holdings.map(lot => lot.timestamp.slice(0, 10)).sort();
+  if (purchaseDates.length === 0) return state.history;
+  const sincePurchase = state.history.filter(point => point.date >= purchaseDates[0]);
+  return sincePurchase.length > 1 ? sincePurchase : state.history.slice(-2);
 }
 
 function renderRangeButtons() {
   byId('rangeButtons').innerHTML = Object.keys(RANGES).map(range =>
-    `<button class="${range === state.range ? 'on' : ''}" data-range="${range}">${range}</button>`
+    `<button type="button" class="${range === state.range ? 'on' : ''}" data-range="${range}" aria-pressed="${range === state.range}">${range === 'ALL' ? 'All' : range}</button>`
   ).join('');
 }
 
+// Combines repeat purchases of the same stock into one position.
+// value, gain and gainPercent are null when there is no live price.
+function getPositions() {
+  const positions = new Map();
+  for (const lot of state.holdings) {
+    const position = positions.get(lot.ticker) ||
+      { ticker: lot.ticker, name: lot.name, shares: 0, cost: 0, price: lot.current_price ?? null };
+    position.shares += lot.volume;
+    position.cost += lot.volume * lot.price_of_purchase;
+    positions.set(lot.ticker, position);
+  }
+  return [...positions.values()].map(position => {
+    const value = position.price === null ? null : position.shares * position.price;
+    const gain = value === null ? null : value - position.cost;
+    const gainPercent = gain === null || position.cost === 0 ? null : gain / position.cost * 100;
+    return { ...position, value, gain, gainPercent };
+  });
+}
+
+const HOLDING_SORTS = {
+  value: (a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity) || 0,
+  return: (a, b) => (b.gainPercent ?? -Infinity) - (a.gainPercent ?? -Infinity) || 0,
+  name: (a, b) => a.name.localeCompare(b.name),
+};
+
 function renderHoldings() {
-  byId('holdings').innerHTML = state.holdings.map(stock => `
-    <tr>
-      <td>${escapeHtml(stock.name)}<small>${escapeHtml(stock.ticker)}</small></td>
-      <td class="num">${stock.volume}</td>
-      <td class="num">${formatMoney(stock.price_of_purchase, 2)}</td>
-      <td class="num"><b>${formatMoney(stock.volume * stock.price_of_purchase, 2)}</b></td>
-    </tr>`).join('');
+  const positions = getPositions();
+  renderInvestmentTotals(positions);
+  renderAllocation(positions);
+
+  if (positions.length === 0) {
+    byId('holdings').innerHTML = `<li class="muted">${state.holdingsLoaded ? 'No holdings to show.' : 'Loading holdings…'}</li>`;
+    return;
+  }
+
+  byId('holdings').innerHTML = positions.sort(HOLDING_SORTS[activeHoldingSort]).map(position => {
+    const { ticker, name, shares, cost, price, value, gain, gainPercent } = position;
+    const details = [
+      `${shares.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${shares === 1 ? 'share' : 'shares'}`,
+      price === null ? '' : `now ${formatMoney(price, 2)}`,
+      `paid ${formatMoney(cost / shares, 2)}`,
+    ].filter(Boolean).map(detail => `<span class="holding-detail">${detail}</span>`).join('');
+    const percent = gainPercent === null ? '' : ` (${formatSignedPercent(gainPercent)})`;
+    const result = value === null
+      ? '<b>—</b><small class="muted">Price unavailable</small>'
+      : `<b>${formatMoney(value, 2)}</b><small class="${gainClass(gain)}">${formatSignedMoney(gain)}${percent}</small>`;
+    return `
+      <li class="money-row">
+        <span class="holding-ticker">${escapeHtml(ticker)}</span>
+        <span class="money-row-main"><b>${escapeHtml(name)}</b><small>${details}</small></span>
+        <span class="holding-value">${result}</span>
+      </li>`;
+  }).join('');
+}
+
+function renderInvestmentTotals(positions) {
+  const cost = positions.reduce((sum, position) => sum + position.cost, 0);
+  byId('investedTotal').textContent = positions.length ? formatMoney(cost, 2) : '—';
+
+  // A partial total would be misleading, so only show the gain when every price is known
+  const isPriced = positions.length > 0 && positions.every(position => position.value !== null);
+  const gain = isPriced ? positions.reduce((sum, position) => sum + position.gain, 0) : null;
+  const gainEl = byId('investedGain');
+  const returnEl = byId('investedReturn');
+  gainEl.textContent = gain === null ? '—' : formatSignedMoney(gain);
+  returnEl.textContent = gain === null || cost === 0 ? '—' : formatSignedPercent(gain / cost * 100);
+  gainEl.className = returnEl.className = gain === null ? '' : gainClass(gain);
+}
+
+function renderAllocation(positions) {
+  const priced = positions.filter(position => position.value !== null).sort(HOLDING_SORTS.value);
+  const total = priced.reduce((sum, position) => sum + position.value, 0);
+  if (total === 0) {
+    byId('allocation').innerHTML = `<div class="muted">${state.holdingsLoaded ? 'Needs live prices to calculate.' : 'Loading…'}</div>`;
+    return;
+  }
+  byId('allocation').innerHTML = priced.map(position => {
+    const share = (position.value / total * 100).toFixed(1);
+    return `
+      <div>
+        <div class="category-row"><span>${escapeHtml(position.name)}</span><b>${share}%</b></div>
+        <div class="category-bar"><div class="category-bar-fill" style="width: ${share}%;"></div></div>
+      </div>`;
+  }).join('');
 }
 
 // "+20.25%" in green, "-5.68%" in red
@@ -284,10 +420,10 @@ function drawAccountChart(container, points) {
   }
 
   // --- Date labels along the bottom ---
-  const labelCount = Math.min(6, points.length);
+  const labelCount = clamp(Math.floor(plotWidth / 70), 2, Math.min(6, points.length));
   for (let n = 0; n < labelCount; n++) {
     const index = Math.round((points.length - 1) * n / (labelCount - 1));
-    svgEl('text', { x: xAt(index), y: CHART_HEIGHT - 8, 'text-anchor': 'middle' }, svg, formatDate(points[index].date, false));
+    svgEl('text', { x: xAt(index), y: CHART_HEIGHT - 8, 'text-anchor': n === 0 ? 'start' : n === labelCount - 1 ? 'end' : 'middle' }, svg, formatDate(points[index].date, false));
   }
 
   // --- The line and the shaded area under it ---
@@ -347,13 +483,12 @@ function getActiveChat() {
 }
 
 function createChat() {
-  const chat = {
-    id: crypto.randomUUID(),
-    title: 'New Chat',
-    messages: [{ role: 'ai', text: WELCOME_MESSAGE }],
-    isWaiting: false,
-  };
-  state.chats.unshift(chat);
+  // Go back to an unused chat instead of stacking up empty ones
+  let chat = state.chats.find(chat => chat.messages.length === 0);
+  if (!chat) {
+    chat = { id: crypto.randomUUID(), title: 'New chat', messages: [], isWaiting: false, hasFailed: false };
+    state.chats.unshift(chat);
+  }
   state.activeChatId = chat.id;
   renderChatList();
   renderMessages();
@@ -385,87 +520,281 @@ async function handleDeleteChat(chatId) {
 }
 
 function renderChatList() {
-  const list = byId('chatList');
-  list.innerHTML = state.chats.map(chat => `
-    <div class="chat-item ${chat.id === state.activeChatId ? 'on' : ''}" data-chat-id="${escapeHtml(chat.id)}" title="${escapeHtml(chat.title)}" role="listitem">
-      <span class="chat-item-title">${escapeHtml(chat.title)}</span>
-      <button type="button" class="chat-delete" data-delete-id="${escapeHtml(chat.id)}" aria-label="Delete chat" title="Delete chat">&times;</button>
-    </div>`
-  ).join('');
+  byId('chatList').innerHTML = state.chats.map(chat => {
+    const id = escapeHtml(chat.id);
+    const title = escapeHtml(chat.title);
+    const isActive = chat.id === state.activeChatId;
+    return `
+    <div class="chat-item ${isActive ? 'on' : ''}" data-chat-id="${id}" role="listitem">
+      <button type="button" class="chat-item-title" title="${title}" ${isActive ? 'aria-current="true"' : ''}>${title}</button>
+      <button type="button" class="chat-delete" data-delete-id="${id}" aria-label="Delete chat: ${title}" title="Delete chat">&times;</button>
+    </div>`;
+  }).join('');
 }
 
 function renderMessages() {
-  const messagesEl = byId('messages');
-  messagesEl.innerHTML = '';
   const chat = getActiveChat();
   if (!chat) return;
-
-  for (const msg of chat.messages) {
-    appendMessageBubble(msg.role, msg.text);
-  }
-  if (chat.isWaiting) {
-    const typing = appendMessageBubble('ai', 'Typing…');
-    typing.classList.add('typing');
-  }
+  byId('chatTitle').textContent = chat.title;
   byId('chatSendBtn').disabled = chat.isWaiting;
+
+  const messagesEl = byId('messages');
+  if (chat.messages.length === 0) {
+    messagesEl.innerHTML = `
+      <div class="chat-welcome">
+        <h3>What would you like to work on?</h3>
+        <p>Talk through a money question, or start with one of these.</p>
+        <div class="chat-starters">${CHAT_STARTERS.map(text => `<button type="button" data-starter>${escapeHtml(text)}</button>`).join('')}</div>
+      </div>`;
+    return;
+  }
+
+  let html = chat.messages.map(({ role, text }) =>
+    `<div class="message ${role}">${role === 'ai' ? formatReply(text) : escapeHtml(text)}</div>`
+  ).join('');
+  if (chat.isWaiting) {
+    html += '<div class="message ai typing" role="status" aria-label="Coach is typing"><i></i><i></i><i></i></div>';
+  } else if (chat.hasFailed) {
+    html += '<div class="chat-error">Couldn\'t get a reply. <button type="button" data-retry>Try again</button></div>';
+  }
+  messagesEl.innerHTML = html;
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
-// Adds a message bubble to the DOM. role is 'user' or 'ai'. Returns the bubble element.
-function appendMessageBubble(role, text) {
-  const bubble = document.createElement('div');
-  bubble.className = `message ${role}`;
-  bubble.textContent = text;
+// Turns the coach's reply into HTML: paragraphs, headings, lists and **bold**.
+// The text is escaped first, so any HTML inside a reply is shown as plain text.
+function formatReply(text) {
+  const inline = line => line.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const blocks = [];
+  let paragraph = [];
+  let list = null; // { tag, start, items }
 
-  const messages = byId('messages');
-  messages.appendChild(bubble);
-  messages.scrollTop = messages.scrollHeight;
-  return bubble;
+  const endParagraph = () => {
+    if (paragraph.length) blocks.push(`<p>${paragraph.join('<br>')}</p>`);
+    paragraph = [];
+  };
+  const endList = () => {
+    if (list) blocks.push(`<${list.tag}${list.tag === 'ol' ? ` start="${list.start}"` : ''}>${list.items.map(item => `<li>${item}</li>`).join('')}</${list.tag}>`);
+    list = null;
+  };
+
+  for (const rawLine of escapeHtml(text).split('\n')) {
+    const line = rawLine.trim();
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    const item = line.match(/^(?:[-*•]|(\d+)[.)])\s+(.+)$/);
+
+    if (item) {
+      endParagraph();
+      const tag = item[1] ? 'ol' : 'ul';
+      if (list && list.tag !== tag) endList();
+      list = list || { tag, start: item[1], items: [] };
+      list.items.push(inline(item[2]));
+    } else if (!line) {
+      endParagraph(); // a list carries on over blank lines between its items
+    } else {
+      endList();
+      if (heading) {
+        endParagraph();
+        blocks.push(`<p><b>${heading[1].replace(/\*\*/g, '')}</b></p>`);
+      } else {
+        paragraph.push(inline(line));
+      }
+    }
+  }
+  endParagraph();
+  endList();
+  return blocks.join('');
 }
 
-async function handleChatSubmit(event) {
-  event.preventDefault();
-
+function submitMessage(text) {
   const chat = getActiveChat();
   if (!chat || chat.isWaiting) return;
 
-  const input = byId('chatInput');
-  const text = input.value.trim();
-  if (!text) return;
-
-  input.value = '';
-  if (chat.title === 'New Chat') {
+  if (chat.messages.length === 0) {
     chat.title = text.length > 28 ? text.slice(0, 28) + '…' : text;
-    renderChatList();
+  }
+  chat.messages.push({ role: 'user', text });
+  requestReply(chat);
+}
+
+// Sends the last message in the chat, which is also what "Try again" does.
+async function requestReply(chat) {
+  // The backend saves the session before it calls the AI, so a chat whose first
+  // message failed can't reuse its ID.
+  if (chat.hasFailed && !chat.messages.some(message => message.role === 'ai')) {
+    const newId = crypto.randomUUID();
+    if (state.activeChatId === chat.id) state.activeChatId = newId;
+    chat.id = newId;
   }
 
-  chat.messages.push({ role: 'user', text });
+  chat.hasFailed = false;
   chat.isWaiting = true;
+  renderChatList();
   renderMessages();
 
   try {
-    const reply = await sendChatMessage(text, chat.id);
-    chat.messages.push({ role: 'ai', text: reply });
+    const text = chat.messages[chat.messages.length - 1].text;
+    chat.messages.push({ role: 'ai', text: await sendChatMessage(text, chat.id) });
   } catch (error) {
     console.error('Chat request failed:', error);
-    chat.messages.push({ role: 'ai', text: 'Sorry, something went wrong. Please try again.' });
+    chat.hasFailed = true;
   }
 
   chat.isWaiting = false;
   if (state.activeChatId === chat.id) {
     renderMessages();
-    input.focus();
+    byId('chatInput').focus();
   }
 }
 
-// view is 'dashboard' or 'chat'
+function handleChatSubmit(event) {
+  event.preventDefault();
+  const input = byId('chatInput');
+  const text = input.value.trim();
+  if (!text || getActiveChat()?.isWaiting) return;
+  input.value = '';
+  resizeChatInput();
+  submitMessage(text);
+}
+
+// Grows the message box with its text, up to the max-height in the stylesheet
+function resizeChatInput() {
+  const input = byId('chatInput');
+  input.style.height = 'auto';
+  input.style.height = input.scrollHeight + 2 + 'px'; // + 2 for the borders
+}
+
+// view is 'home', 'coach', 'money', 'current', 'savings', 'investments', or 'support'
 function showView(view) {
   document.querySelectorAll('.nav').forEach(button => {
     button.classList.toggle('on', button.dataset.view === view);
   });
-  byId('dashboard').hidden = view !== 'dashboard';
-  byId('chat').hidden = view !== 'chat';
-  renderAll(); // the graph can only be sized while it is visible
+  byId('home').hidden = view !== 'home';
+  byId('coach').hidden = view !== 'coach';
+  byId('money').hidden = view !== 'money';
+  byId('current').hidden = view !== 'current';
+  byId('savings').hidden = view !== 'savings';
+  byId('investments').hidden = view !== 'investments';
+  byId('support').hidden = view !== 'support';
+  if (view === 'coach') renderMessages(); // scrolls to the latest message
+  renderAll(); // graphs can only be sized while visible
+}
+
+const SAMPLE_TRANSACTIONS = [
+  { description: 'Salary', date: '2026-12-20', type: 'incoming', amount: 3200.00 },
+  { description: 'Supermarket', date: '2026-12-19', type: 'outgoing', amount: 84.50 },
+  { description: 'Freelance refund', date: '2026-12-17', type: 'incoming', amount: 150.00 },
+  { description: 'Electricity bill', date: '2026-12-15', type: 'outgoing', amount: 112.80 },
+  { description: 'Coffee shop', date: '2026-12-14', type: 'outgoing', amount: 6.40 },
+];
+
+const SAMPLE_CURRENT_TRANSACTIONS = [
+  { description: 'Employer Payroll', category: 'Income', date: '2026-12-20', status: 'Completed', type: 'incoming', amount: 3200.00 },
+  { description: 'FreshMart Supermarket', category: 'Groceries', date: '2026-12-19', status: 'Completed', type: 'outgoing', amount: 84.50 },
+  { description: 'Freelance Client Refund', category: 'Income', date: '2026-12-17', status: 'Completed', type: 'incoming', amount: 150.00 },
+  { description: 'GridPower Energy', category: 'Bills & Utilities', date: '2026-12-15', status: 'Completed', type: 'outgoing', amount: 112.80 },
+  { description: 'Corner Coffee Co.', category: 'Dining', date: '2026-12-14', status: 'Completed', type: 'outgoing', amount: 6.40 },
+  { description: 'Metro Rail Pass', category: 'Transport', date: '2026-12-10', status: 'Completed', type: 'outgoing', amount: 68.00 },
+  { description: 'City Apartments', category: 'Housing', date: '2026-12-01', status: 'Completed', type: 'outgoing', amount: 1100.00 },
+  { description: 'Transfer to Savings', category: 'Savings', date: '2026-12-01', status: 'Completed', type: 'outgoing', amount: 500.00 },
+];
+
+const SAMPLE_CATEGORIES = [
+  { name: 'Housing', amount: 1100.00 },
+  { name: 'Savings transfer', amount: 500.00 },
+  { name: 'Bills & Utilities', amount: 112.80 },
+  { name: 'Groceries', amount: 84.50 },
+  { name: 'Transport', amount: 68.00 },
+  { name: 'Dining', amount: 6.40 },
+];
+
+const SAMPLE_SAVINGS_HISTORY = [
+  { date: '2026-07-01', value: 5600.00 },
+  { date: '2026-08-01', value: 6150.00 },
+  { date: '2026-09-01', value: 6720.00 },
+  { date: '2026-10-01', value: 7300.00 },
+  { date: '2026-11-01', value: 7920.00 },
+  { date: '2026-12-01', value: 8450.00 },
+];
+
+const SAMPLE_SAVINGS_TRANSACTIONS = [
+  { description: 'Monthly auto-deposit', date: '2026-12-01', type: 'deposit', amount: 500.00 },
+  { description: 'Interest paid (4.25% AER)', date: '2026-11-30', type: 'deposit', amount: 30.00 },
+  { description: 'Car repair withdrawal', date: '2026-11-18', type: 'withdrawal', amount: 150.00 },
+  { description: 'Monthly auto-deposit', date: '2026-11-01', type: 'deposit', amount: 500.00 },
+  { description: 'Interest paid (4.25% AER)', date: '2026-10-31', type: 'deposit', amount: 26.50 },
+  { description: 'Monthly auto-deposit', date: '2026-10-01', type: 'deposit', amount: 500.00 },
+];
+
+let activeTransactionFilter = 'all';
+let activeCurrentFilter = 'all';
+let activeSavingsFilter = 'all';
+let activeHoldingSort = 'value';
+
+function renderCurrentCategories() {
+  const container = byId('currentCategories');
+  if (!container) return;
+  const max = Math.max(...SAMPLE_CATEGORIES.map(c => c.amount), 1);
+  container.innerHTML = SAMPLE_CATEGORIES.map(cat => `
+    <div>
+      <div class="category-row">
+        <span>${escapeHtml(cat.name)}</span>
+        <b>${formatMoney(cat.amount, 2)}</b>
+      </div>
+      <div class="category-bar">
+        <div class="category-bar-fill" style="width: ${(cat.amount / max * 100).toFixed(1)}%;"></div>
+      </div>
+    </div>`).join('');
+}
+
+// Fills a list with transactions. filter is 'all' or one of the transaction types.
+function renderTransactionList(listId, transactions, filter) {
+  const list = byId(listId);
+  if (!list) return;
+
+  const filtered = filter === 'all' ? transactions : transactions.filter(tx => tx.type === filter);
+  if (filtered.length === 0) {
+    list.innerHTML = '<li class="muted">No transactions found.</li>';
+    return;
+  }
+
+  list.innerHTML = filtered.map(tx => {
+    const isMoneyIn = tx.type === 'incoming' || tx.type === 'deposit';
+    const cls = isMoneyIn ? 'in' : 'out';
+    const details = [tx.category, formatDate(tx.date, true)];
+    if (tx.status !== 'Completed') details.push(tx.status); // only worth showing when it isn't done yet
+    return `
+      <li class="money-row">
+        <span class="money-icon ${cls}" aria-hidden="true">${isMoneyIn ? '↓' : '↑'}</span>
+        <span class="money-row-main"><b>${escapeHtml(tx.description)}</b><small>${escapeHtml(details.filter(Boolean).join(' · '))}</small></span>
+        <b class="money-amount ${cls}">${isMoneyIn ? '+' : '-'}${formatMoney(tx.amount, 2)}</b>
+      </li>`;
+  }).join('');
+}
+
+function renderTransactions() {
+  renderTransactionList('transactionHistory', SAMPLE_TRANSACTIONS, activeTransactionFilter);
+}
+
+function renderCurrentTransactions() {
+  renderTransactionList('currentTransactionHistory', SAMPLE_CURRENT_TRANSACTIONS, activeCurrentFilter);
+}
+
+function renderSavingsTransactions() {
+  renderTransactionList('savingsTransactionHistory', SAMPLE_SAVINGS_TRANSACTIONS, activeSavingsFilter);
+}
+
+function renderSavingsChart() {
+  const container = byId('savingsChart');
+  if (!container || SAMPLE_SAVINGS_HISTORY.length < 2) return;
+  const first = SAMPLE_SAVINGS_HISTORY[0].value;
+  const last = SAMPLE_SAVINGS_HISTORY[SAMPLE_SAVINGS_HISTORY.length - 1].value;
+  const changeEl = byId('savingsChange');
+  if (changeEl) {
+    changeEl.outerHTML = changeBadge(percentChange(first, last)).replace('<span class="badge', '<span id="savingsChange" class="badge');
+  }
+  byId('savingsSince').textContent = 'since ' + formatDate(SAMPLE_SAVINGS_HISTORY[0].date, true);
+  drawAccountChart(container, SAMPLE_SAVINGS_HISTORY);
 }
 
 function startApp() {
@@ -473,11 +802,66 @@ function startApp() {
     button.addEventListener('click', () => showView(button.dataset.view));
   });
 
+  byId('talkItThroughBtn').addEventListener('click', () => showView('coach'));
+  byId('accountCurrentCard').addEventListener('click', () => showView('current'));
+  byId('accountSavingsCard').addEventListener('click', () => showView('savings'));
+  byId('accountInvestmentCard').addEventListener('click', () => showView('investments'));
+
+  byId('currentTxFilterButtons').addEventListener('click', event => {
+    const filter = event.target.dataset.currentFilter;
+    if (!filter) return;
+    activeCurrentFilter = filter;
+    byId('currentTxFilterButtons').querySelectorAll('button').forEach(button => {
+      button.classList.toggle('on', button.dataset.currentFilter === filter);
+    });
+    renderCurrentTransactions();
+  });
+
+  byId('savingsTxFilterButtons').addEventListener('click', event => {
+    const filter = event.target.dataset.savingsFilter;
+    if (!filter) return;
+    activeSavingsFilter = filter;
+    byId('savingsTxFilterButtons').querySelectorAll('button').forEach(button => {
+      button.classList.toggle('on', button.dataset.savingsFilter === filter);
+    });
+    renderSavingsTransactions();
+  });
+
+  byId('transactionFilterButtons').addEventListener('click', event => {
+    const filter = event.target.dataset.txFilter;
+    if (!filter) return;
+    activeTransactionFilter = filter;
+    byId('transactionFilterButtons').querySelectorAll('button').forEach(button => {
+      button.classList.toggle('on', button.dataset.txFilter === filter);
+    });
+    renderTransactions();
+  });
+
+  byId('holdingSortButtons').addEventListener('click', event => {
+    const sort = event.target.dataset.holdingSort;
+    if (!sort) return;
+    activeHoldingSort = sort;
+    byId('holdingSortButtons').querySelectorAll('button').forEach(button => {
+      button.classList.toggle('on', button.dataset.holdingSort === sort);
+    });
+    renderHoldings();
+  });
+
   byId('rangeButtons').addEventListener('click', event => {
     if (event.target.dataset.range) setRange(event.target.dataset.range);
   });
 
   byId('chatForm').addEventListener('submit', handleChatSubmit);
+  byId('chatInput').addEventListener('input', resizeChatInput);
+  byId('chatInput').addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    byId('chatForm').requestSubmit();
+  });
+  byId('messages').addEventListener('click', event => {
+    if (event.target.matches('[data-starter]')) submitMessage(event.target.textContent);
+    if (event.target.matches('[data-retry]')) requestReply(getActiveChat());
+  });
   byId('newChatBtn').addEventListener('click', createChat);
   byId('chatList').addEventListener('click', event => {
     const deleteBtn = event.target.closest('.chat-delete');
@@ -496,6 +880,12 @@ function startApp() {
     resizeFrame = requestAnimationFrame(renderAll);
   });
 
+  renderCashFlow();
+  renderTransactions();
+  renderCurrentCategories();
+  renderCurrentTransactions();
+  renderSavingsTransactions();
+  renderSavingsChart();
   createChat();
   loadDashboardData();
 }
@@ -508,6 +898,18 @@ const percentChange = (from, to) => (to / from - 1) * 100;
 // 375285 -> "$ 375,285"   (decimals = 2 -> "$ 375,285.00")
 function formatMoney(value, decimals = 0) {
   return '$ ' + value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+const gainClass = gain => gain < 0 ? 'down' : 'up';
+
+// 12.5 -> "+$ 12.50", -12.5 -> "-$ 12.50"
+function formatSignedMoney(value) {
+  return (value < 0 ? '-' : '+') + formatMoney(Math.abs(value), 2);
+}
+
+// 12.5 -> "+12.50%", -12.5 -> "-12.50%"
+function formatSignedPercent(value) {
+  return (value < 0 ? '-' : '+') + Math.abs(value).toFixed(2) + '%';
 }
 
 // 375285 -> "$375K" (for the graph axis)
