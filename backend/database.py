@@ -16,10 +16,15 @@ class Database:
 
             # enables foreign keys
             self.cursor.execute("PRAGMA foreign_keys = ON;")
+
             self.createTableUsers()
             self.createTableSessions()
             self.createTableInteraction()
             self.createTableInvestments()
+            self.createTableCurrentAccount()
+            self.createTableCurrentTransactions()
+            self.createTableSavingsAccount()
+            self.createTableSavingsTransaction()
         except Exception:
             raise Exception("Error during database setup.")
 
@@ -79,13 +84,76 @@ class Database:
             )
         """)
 
+    def createTableCurrentAccount(self):
+        """user_id to current account of user"""
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS current_accounts (
+                current_account_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL DEFAULT 'Current Account',
+                balance REAL NOT NULL DEFAULT 0.0,
+                monthly_inflow REAL NOT NULL DEFAULT 0.0,
+                monthly_outflow REAL NOT NULL DEFAULT 0.0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE
+            )
+        """)
+
+    def createTableCurrentTransactions(self):
+        """current_account_id to transactions"""
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS current_transactions (
+                transaction_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                current_account_id INTEGER NOT NULL,
+                description TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'General',
+                date TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Completed',
+                type TEXT NOT NULL CHECK (type IN ('incoming', 'outgoing')),
+                amount REAL NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (current_account_id) REFERENCES current_accounts (current_account_id) ON DELETE CASCADE
+            )
+        """)
+
+    def createTableSavingsAccount(self):
+        """user_id to savings account of user"""
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS savings_accounts (
+                savings_account_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL DEFAULT 'Savings Account',
+                balance REAL NOT NULL DEFAULT 0.0,
+                interest_rate REAL NOT NULL DEFAULT 0.0,
+                total_deposited REAL NOT NULL DEFAULT 0.0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE
+            )
+        """)
+
+    def createTableSavingsTransaction(self):
+        """savings_account_id to transactions"""
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS savings_transactions (
+                transaction_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                savings_account_id INTEGER NOT NULL,
+                description TEXT NOT NULL,
+                date TEXT NOT NULL,
+                type TEXT NOT NULL CHECK (type IN ('deposit', 'withdrawal')),
+                amount REAL NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (savings_account_id) REFERENCES savings_accounts (savings_account_id) ON DELETE CASCADE
+            )
+        """)
+
     def populateFromJson(
         self,
         user_json_path: str = "data/user.json",
         investments_json_path: str = "data/investments.json",
+        accounts_json_path: str = "data/accounts.json",
         default_user_id: int = 1,
     ):
-        """pre-populates users and investments tables from JSON files."""
+        """pre-populates users, investments, current account, and savings account tables from JSON files."""
         with open(user_json_path, "r", encoding="utf-8") as f:
             users_data = json.load(f)
 
@@ -124,6 +192,111 @@ class Database:
                         purchased_at,
                     ),
                 )
+
+        with open(accounts_json_path, "r", encoding="utf-8") as f:
+            accounts_data = json.load(f)
+
+        current_data = accounts_data.get("current_account")
+        if current_data:
+            owner_id = current_data.get("user_id", default_user_id)
+            self.cursor.execute(
+                "SELECT current_account_id FROM current_accounts WHERE user_id = ? LIMIT 1",
+                (owner_id,),
+            )
+            row = self.cursor.fetchone()
+            if row is None:
+                self.cursor.execute(
+                    """
+                    INSERT INTO current_accounts (user_id, name, balance, monthly_inflow, monthly_outflow)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        owner_id,
+                        current_data.get("name", "Current Account"),
+                        current_data.get("balance", 0.0),
+                        current_data.get("monthly_inflow", 0.0),
+                        current_data.get("monthly_outflow", 0.0),
+                    ),
+                )
+                current_account_id = self.cursor.lastrowid
+            else:
+                current_account_id = row[0]
+
+            for tx in current_data.get("transactions", []):
+                self.cursor.execute(
+                    """
+                    SELECT 1 FROM current_transactions
+                    WHERE current_account_id = ? AND description = ? AND date = ? AND amount = ?
+                    """,
+                    (current_account_id, tx["description"], tx["date"], tx["amount"]),
+                )
+                if self.cursor.fetchone() is None:
+                    self.cursor.execute(
+                        """
+                        INSERT INTO current_transactions
+                        (current_account_id, description, category, date, status, type, amount)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            current_account_id,
+                            tx["description"],
+                            tx.get("category", "General"),
+                            tx["date"],
+                            tx.get("status", "Completed"),
+                            tx["type"],
+                            tx["amount"],
+                        ),
+                    )
+
+        savings_data = accounts_data.get("savings_account")
+        if savings_data:
+            owner_id = savings_data.get("user_id", default_user_id)
+            self.cursor.execute(
+                "SELECT savings_account_id FROM savings_accounts WHERE user_id = ? LIMIT 1",
+                (owner_id,),
+            )
+            row = self.cursor.fetchone()
+            if row is None:
+                self.cursor.execute(
+                    """
+                    INSERT INTO savings_accounts (user_id, name, balance, interest_rate, total_deposited)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        owner_id,
+                        savings_data.get("name", "Savings Account"),
+                        savings_data.get("balance", 0.0),
+                        savings_data.get("interest_rate", 0.0),
+                        savings_data.get("total_deposited", 0.0),
+                    ),
+                )
+                savings_account_id = self.cursor.lastrowid
+            else:
+                savings_account_id = row[0]
+
+            for tx in savings_data.get("transactions", []):
+                self.cursor.execute(
+                    """
+                    SELECT 1 FROM savings_transactions
+                    WHERE savings_account_id = ? AND description = ? AND date = ? AND amount = ?
+                    """,
+                    (savings_account_id, tx["description"], tx["date"], tx["amount"]),
+                )
+                if self.cursor.fetchone() is None:
+                    self.cursor.execute(
+                        """
+                        INSERT INTO savings_transactions
+                        (savings_account_id, description, date, type, amount)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (
+                            savings_account_id,
+                            tx["description"],
+                            tx["date"],
+                            tx["type"],
+                            tx["amount"],
+                        ),
+                    )
 
         self.connection.commit()
 
@@ -292,6 +465,214 @@ class Database:
             for name, role in self.cursor.fetchall()
         }
 
+    def insertCurrentAccount(
+        self,
+        user_id: int,
+        name: str = "Current Account",
+        balance: float = 0.0,
+        monthly_inflow: float = 0.0,
+        monthly_outflow: float = 0.0,
+    ):
+        """inserts a current account and returns its current_account_id."""
+        self.cursor.execute(
+            """
+            INSERT INTO current_accounts (user_id, name, balance, monthly_inflow, monthly_outflow)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (user_id, name, balance, monthly_inflow, monthly_outflow),
+        )
+        self.connection.commit()
+        return self.cursor.lastrowid
+
+    def insertCurrentTransaction(
+        self,
+        current_account_id: int,
+        description: str,
+        category: str,
+        date: str,
+        tx_type: str,
+        amount: float,
+        status: str = "Completed",
+    ):
+        """inserts a current account transaction and returns its transaction_id."""
+        self.cursor.execute(
+            """
+            INSERT INTO current_transactions
+            (current_account_id, description, category, date, status, type, amount)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (current_account_id, description, category, date, status, tx_type, amount),
+        )
+        self.connection.commit()
+        return self.cursor.lastrowid
+
+    def insertSavingsAccount(
+        self,
+        user_id: int,
+        name: str = "Savings Account",
+        balance: float = 0.0,
+        interest_rate: float = 0.0,
+        total_deposited: float = 0.0,
+    ):
+        """inserts a savings account and returns its savings_account_id."""
+        self.cursor.execute(
+            """
+            INSERT INTO savings_accounts (user_id, name, balance, interest_rate, total_deposited)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (user_id, name, balance, interest_rate, total_deposited),
+        )
+        self.connection.commit()
+        return self.cursor.lastrowid
+
+    def insertSavingsTransaction(
+        self,
+        savings_account_id: int,
+        description: str,
+        date: str,
+        tx_type: str,
+        amount: float,
+    ):
+        """inserts a savings account transaction and returns its transaction_id."""
+        self.cursor.execute(
+            """
+            INSERT INTO savings_transactions
+            (savings_account_id, description, date, type, amount)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (savings_account_id, description, date, tx_type, amount),
+        )
+        self.connection.commit()
+        return self.cursor.lastrowid
+
+    def getCurrentAccounts(self, user_id: Optional[int] = None) -> list:
+        """returns all current accounts, optionally filtered by user_id."""
+        if user_id is not None:
+            self.cursor.execute(
+                """
+                SELECT current_account_id, user_id, name, balance, monthly_inflow, monthly_outflow, created_at
+                FROM current_accounts WHERE user_id = ?
+                ORDER BY current_account_id ASC
+                """,
+                (user_id,),
+            )
+        else:
+            self.cursor.execute(
+                """
+                SELECT current_account_id, user_id, name, balance, monthly_inflow, monthly_outflow, created_at
+                FROM current_accounts
+                ORDER BY current_account_id ASC
+                """
+            )
+        return [
+            {
+                "current_account_id": row[0],
+                "user_id": row[1],
+                "name": row[2],
+                "balance": row[3],
+                "monthly_inflow": row[4],
+                "monthly_outflow": row[5],
+                "created_at": row[6],
+            }
+            for row in self.cursor.fetchall()
+        ]
+
+    def getCurrentTransactions(self, current_account_id: Optional[int] = None) -> list:
+        """returns all current account transactions, optionally filtered by current_account_id."""
+        if current_account_id is not None:
+            self.cursor.execute(
+                """
+                SELECT transaction_id, current_account_id, description, category, date, status, type, amount
+                FROM current_transactions WHERE current_account_id = ?
+                ORDER BY date DESC, transaction_id DESC
+                """,
+                (current_account_id,),
+            )
+        else:
+            self.cursor.execute(
+                """
+                SELECT transaction_id, current_account_id, description, category, date, status, type, amount
+                FROM current_transactions
+                ORDER BY date DESC, transaction_id DESC
+                """
+            )
+        return [
+            {
+                "transaction_id": row[0],
+                "current_account_id": row[1],
+                "description": row[2],
+                "category": row[3],
+                "date": row[4],
+                "status": row[5],
+                "type": row[6],
+                "amount": row[7],
+            }
+            for row in self.cursor.fetchall()
+        ]
+
+    def getSavingsAccounts(self, user_id: Optional[int] = None) -> list:
+        """returns all savings accounts, optionally filtered by user_id."""
+        if user_id is not None:
+            self.cursor.execute(
+                """
+                SELECT savings_account_id, user_id, name, balance, interest_rate, total_deposited, created_at
+                FROM savings_accounts WHERE user_id = ?
+                ORDER BY savings_account_id ASC
+                """,
+                (user_id,),
+            )
+        else:
+            self.cursor.execute(
+                """
+                SELECT savings_account_id, user_id, name, balance, interest_rate, total_deposited, created_at
+                FROM savings_accounts
+                ORDER BY savings_account_id ASC
+                """
+            )
+        return [
+            {
+                "savings_account_id": row[0],
+                "user_id": row[1],
+                "name": row[2],
+                "balance": row[3],
+                "interest_rate": row[4],
+                "total_deposited": row[5],
+                "created_at": row[6],
+            }
+            for row in self.cursor.fetchall()
+        ]
+
+    def getSavingsTransactions(self, savings_account_id: Optional[int] = None) -> list:
+        """returns all savings account transactions, optionally filtered by savings_account_id."""
+        if savings_account_id is not None:
+            self.cursor.execute(
+                """
+                SELECT transaction_id, savings_account_id, description, date, type, amount
+                FROM savings_transactions WHERE savings_account_id = ?
+                ORDER BY date DESC, transaction_id DESC
+                """,
+                (savings_account_id,),
+            )
+        else:
+            self.cursor.execute(
+                """
+                SELECT transaction_id, savings_account_id, description, date, type, amount
+                FROM savings_transactions
+                ORDER BY date DESC, transaction_id DESC
+                """
+            )
+        return [
+            {
+                "transaction_id": row[0],
+                "savings_account_id": row[1],
+                "description": row[2],
+                "date": row[3],
+                "type": row[4],
+                "amount": row[5],
+            }
+            for row in self.cursor.fetchall()
+        ]
+
     def deleteSession(self, session_id : str) -> bool:
         """deletes a session, and all of its interactions"""
         try:
@@ -303,3 +684,4 @@ class Database:
             return True;
         except Exception:
             return False
+

@@ -2,7 +2,7 @@ from google import genai
 from flask import Flask, render_template, request, jsonify
 from agent.interaction import Interaction
 from backend.handler import Handler
-from backend.helper.constants import CHAT_CALL, DATA_CALL, HISTORY_CALL, USER_CALL, SESSION_CALL, DELETE_SESSION_CALL
+from backend.helper.constants import CHAT_CALL, DATA_CALL, HISTORY_CALL, USER_CALL, SESSION_CALL, DELETE_SESSION_CALL, CURRENT_ACCOUNT_CALL, SAVINGS_ACCOUNT_CALL
 from typing import Final
 from backend.database import Database
 from backend.helper.logger import Logger
@@ -69,6 +69,20 @@ def deleteSession():
     data = {"user_id" : 1,
             "session_id": data["session_id"]}
     out = forward(DELETE_SESSION_CALL, **data)
+    return jsonify(result=out)
+
+@app.route('/api/account/current', methods=['POST'])
+def getCurrentAccount():
+    data = request.get_json(silent=True) or {}
+    data = {"user_id" : 1}
+    out = forward(CURRENT_ACCOUNT_CALL, **data)
+    return jsonify(result=out)
+
+@app.route('/api/account/savings', methods=['POST'])
+def getSavingAccount():
+    data = request.get_json(silent=True) or {}
+    data = {"user_id" : 1}
+    out = forward(SAVINGS_ACCOUNT_CALL, **data)
     return jsonify(result=out)
 
 def forward(task, **kwargs):

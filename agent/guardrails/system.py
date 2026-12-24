@@ -14,7 +14,14 @@ class System:
             4. Add Stock - Dynamically adds a new stock/investment entry to data/investments.json.
             5. Account History - eturns the daily total value of all user investments over the requested period.
             6. JSON Reader - Reads the contents of a JSON file given a specified path.
+            7. Current transaction History - fetches the transaction history of the user in their Current account.
+            8. Savings transaction History - fetches the transaction history of the user in their Savings account.
+            9. Transaction History - fetches the transaction history of the user in all of their accounts.
+        
         Upon every interaction determine whether a interaction can be completed through the one of these tools.
 
         You must verify any figures with tools rather than basing it from your outputs.
+
+        If the user asks for guidance you MUST call transaction history to look at their history before providing 
+        guidance. This will enusre your guidace is tailored to the user and their circumstances.
     """
