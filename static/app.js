@@ -1,4 +1,3 @@
-URL_BASE = "http://127.0.0.1:5000"
 const CHAT_STARTERS = [
   'Help me build a monthly budget',
   'How big should my emergency fund be?',
@@ -6,371 +5,172 @@ const CHAT_STARTERS = [
   'Should I pay off debt or save first?',
 ];
 
-async function fetchAccountHistory(range = state.range) {
-  try {
-    const response = await fetch(URL_BASE + "/api/account-history", {
-      method: "POST",
-      mode: "cors",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ period: range }),
-    });
-    const parsed = await response.json();
-    const result = parsed.result;
-    if (Array.isArray(result)) return result;
-    if (result && typeof result === "object") return Object.values(result);
-    return [];
-  } catch (error) {
-    console.error("Failed to fetch account history:", error);
-    return [];
-  }
-}
+// Sample data: the backend has no endpoint for scheduled payments yet.
+const UPCOMING_PAYMENTS = [
+  { name: 'Rent', date: '2027-01-01', amount: 1100 },
+  { name: 'Phone bill', date: '2027-01-05', amount: 35 },
+  { name: 'Internet', date: '2027-01-12', amount: 48 },
+];
+const REGULAR_PAYMENTS = [
+  { name: 'City Apartments (Rent)', day: 1, amount: 1100 },
+  { name: 'MobileOne', day: 5, amount: 35 },
+  { name: 'FibreNet Broadband', day: 12, amount: 48 },
+  { name: 'GridPower Energy', day: 15, amount: 112.8 },
+];
 
-async function fetchPreviousSessions() {
-  try {
-    const response = await fetch(URL_BASE + "/api/sessions", {
-      method: "POST",
-      mode: "cors",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({}),
-    });
-    const parsed = await response.json();
-    const result = parsed.result;
-    if (Array.isArray(result)) return result;
-    if (result && typeof result === "object") return Object.values(result);
-    return [];
-  } catch (error) {
-    console.error("Failed to load previous sessions:", error);
-    return [];
-  }
-}
+/* ---------- Backend ---------- */
 
-async function deleteSession(sessionId) {
-  try {
-    const response = await fetch(URL_BASE + "/api/sessions", {
-      method: "DELETE",
-      mode: "cors",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({session_id: sessionId})
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    return await response.json();
-  } catch (error) {
-    console.error("Failed to delete session:", error);
-    return null;
-  }
-}
-
-async function fetchHoldings() {
-  try {
-    const request = await fetch(URL_BASE + "/data/fetch", {
-      method: "POST",
-      mode: "cors",
-      headers : {
-        "Content-Type" : "application/json",
-      },
-      body: JSON.stringify({}),
-    });
-    const parsed = await request.json();
-    const result = parsed.result;
-    if (Array.isArray(result)) return result;
-    if (result && typeof result === "object") return Object.values(result);
-    return [];
-  } catch (error) {
-    console.error("Failed to fetch holdings:", error);
-    return [];
-  }
-}
-
-async function fetchUser() {
-    try {
-    const request = await fetch(URL_BASE + "/data/user", {
-      method: "POST",
-      mode: "cors",
-      headers : {
-        "Content-Type" : "application/json",
-      },
-      // user ID
-      body: JSON.stringify(1),
-    });
-    const result = await request.json();
-
-    const parsed = JSON.parse(JSON.stringify(result));
-    return parsed.result;
-  } catch (error) {
-    console.error(error);
-    await wait(800);
-    return 'This is a placeholder reply. Connect sendChatMessage() to your AI backend.';
-  }
-}
-
-// Sends the user's chat message to your AI and returns its reply as a string. Throws if there is no reply.
-async function sendChatMessage(text, sessionId) {
-  const response = await fetch(URL_BASE + "/api/chat", {
-    method: "POST",
-    mode: "cors",
-    headers : {
-      "Content-Type" : "application/json",
-    },
-    body: JSON.stringify({message : text, session_id: sessionId}),
+// Calls the backend and returns its result. Throws if the request fails.
+async function callBackend(path, body = {}, method = 'POST') {
+  const response = await fetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const { result } = await response.json();
+  return (await response.json()).result;
+}
+
+// Same, but logs a failure and returns the fallback, so one broken panel doesn't take the rest down.
+async function loadFrom(path, body, fallback) {
+  try {
+    return (await callBackend(path, body)) || fallback;
+  } catch (error) {
+    console.error(`Could not load ${path}:`, error);
+    return fallback;
+  }
+}
+
+const fetchAccountHistory = range => loadFrom('/api/account-history', { period: range }, []);
+
+// Investments arrive keyed by the moment of purchase, which the charts need.
+async function fetchHoldings() {
+  const result = await loadFrom('/data/fetch', {}, {});
+  return Object.entries(result).map(([timestamp, lot]) => ({ timestamp, ...lot }));
+}
+
+// Sends a message to the coach and returns its reply. Throws if there is no reply.
+async function sendChatMessage(text, sessionId) {
+  const result = await callBackend('/api/chat', { message: text, session_id: sessionId });
   if (!result) throw new Error('The coach returned an empty reply');
   return result;
 }
 
-async function fetchCurrent() {
-  try {
-    const response = await fetch(URL_BASE + "/api/account/current", {
-      method: "POST",
-      mode: "cors",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({}),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const parsed = await response.json();
-    return parsed.result || { account: null, transactions: [] };
-  } catch (error) {
-    console.error("Failed to fetch current account:", error);
-    return { account: null, transactions: [] };
-  }
-}
-
-async function fetchSavings() {
-  try {
-    const response = await fetch(URL_BASE + "/api/account/savings", {
-      method: "POST",
-      mode: "cors",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({}),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const parsed = await response.json();
-    return parsed.result || { account: null, transactions: [] };
-  } catch (error) {
-    console.error("Failed to fetch savings account:", error);
-    return { account: null, transactions: [] };
-  }
-}
+/* ---------- State ---------- */
 
 const state = {
+  view: 'home',
   user: { name: '', role: '' },
-  history: [],      // [{ date, value }]
-  historyLoaded: false,
-  holdings: [],     // one per purchase: [{ timestamp, ticker, name, volume, price_of_purchase, current_price? }]
-  holdingsLoaded: false,
-  currentAccount: null,
-  currentTransactions: [],
-  savingsAccount: null,
-  savingsTransactions: [],
-  range: '1Y',      // selected graph range
-  chats: [],        // [{ id, title, messages: [{ role, text }], isWaiting, hasFailed }]
+  current: null,            // { balance }
+  currentTransactions: [],  // newest first
+  savings: null,            // { balance, interest_rate, total_deposited }
+  savingsTransactions: [],  // newest first
+  holdings: [],             // one per purchase: { timestamp, ticker, name, volume, price_of_purchase, current_price? }
+  history: [],              // portfolio value: [{ date, value }]
+  portfolioValue: null,     // latest portfolio value, whatever range is on screen
+  isLoaded: { accounts: false, holdings: false, history: false },
+  range: '1Y',
+  filters: { recent: 'all', current: 'all', savings: 'all', holdings: 'value' },
+  chats: [],                // [{ id, title, messages: [{ role, text }], isWaiting, hasFailed }]
   activeChatId: null,
 };
 
-function setCurrentAccountData(data) {
-  state.currentAccount = data?.account || null;
-  state.currentTransactions = Array.isArray(data?.transactions) ? data.transactions : [];
-  renderCashFlow();
-  renderCurrentCategories();
-  renderTransactions();
-  renderCurrentTransactions();
-  const currentEl = byId('accountCurrent');
-  if (currentEl && state.currentAccount) {
-    currentEl.textContent = formatMoney(state.currentAccount.balance, 2);
-  }
-  const latestInvestment = state.history.length ? state.history[state.history.length - 1].value : 0;
-  renderNetWorth(latestInvestment);
-}
-
-function setSavingsAccountData(data) {
-  state.savingsAccount = data?.account || null;
-  state.savingsTransactions = Array.isArray(data?.transactions) ? data.transactions : [];
-  renderSavingsTransactions();
-  renderSavingsChart();
-  const savingsEl = byId('accountSavings');
-  if (savingsEl && state.savingsAccount) {
-    savingsEl.textContent = formatMoney(state.savingsAccount.balance, 2);
-  }
-  const latestInvestment = state.history.length ? state.history[state.history.length - 1].value : 0;
-  renderNetWorth(latestInvestment);
-}
-
-function setUser(user) {
-  state.user = user;
-  renderUser();
-}
-
-function setAccountHistory(history) {
-  state.history = history;
-  state.historyLoaded = true;
-  renderAccount();
-}
-
-function setHoldings(holdings) {
-  state.holdings = holdings;
-  state.holdingsLoaded = true;
-  renderHoldings();
-  if (state.range === 'ALL') renderAccount(); // 'ALL' starts at the first purchase
-}
-
-async function setRange(range) {
-  state.range = range;
-  renderRangeButtons();
-  const history = await fetchAccountHistory(range);
-  if (state.range === range) setAccountHistory(history); // ignore if another range was picked meanwhile
-}
-
-function setPreviousSessions(sessions) {
-  const loadedChats = sessions
-    .filter(session => Array.isArray(session.interactions) && session.interactions.length > 0)
-    .reverse()
-    .map(session => {
-      const firstInput = session.interactions[0].input || '';
-      const title = firstInput.length > 28 ? firstInput.slice(0, 28) + '…' : (firstInput || 'Previous chat');
-      const messages = [];
-      for (const item of session.interactions) {
-        messages.push({ role: 'user', text: item.input });
-        messages.push({ role: 'ai', text: item.output });
-      }
-      return {
-        id: session.session_id,
-        title,
-        messages,
-        isWaiting: false,
-        hasFailed: false,
-      };
-    });
-
-  state.chats = [...state.chats, ...loadedChats];
-  renderChatList();
-  renderMessages();
-}
-
-// Fetches everything from the backend and shows it.
+// One request at a time: the backend shares a single database cursor between requests.
+// Prices come last because they are fetched live and can take several seconds.
 async function loadDashboardData() {
-  try {
-    setPreviousSessions(await fetchPreviousSessions());
-  } catch (error) {
-    console.error('Could not load previous sessions:', error);
-  }
-
-  try {
-    setUser(await fetchUser());
-    setCurrentAccountData(await fetchCurrent());
-    setSavingsAccountData(await fetchSavings());
-    setAccountHistory(await fetchAccountHistory());
-    setHoldings(await fetchHoldings());
-  } catch (error) {
-    console.error('Could not load data:', error);
-  }
-}
-
-const RANGES = { '1M': 30, '6M': 182, '1Y': 365, 'ALL': Infinity };
-
-function renderAll() {
+  state.user = await loadFrom('/data/user', {}, state.user);
   renderUser();
-  renderAccount();
-  renderHoldings();
-  renderSavingsChart();
+
+  const current = await loadFrom('/api/account/current', {}, {});
+  state.current = current.account || null;
+  state.currentTransactions = current.transactions || [];
+  const savings = await loadFrom('/api/account/savings', {}, {});
+  state.savings = savings.account || null;
+  state.savingsTransactions = savings.transactions || [];
+  state.isLoaded.accounts = true;
+  renderAll();
+
+  state.holdings = await fetchHoldings();
+  state.isLoaded.holdings = true;
+  setPreviousSessions(await loadFrom('/api/sessions', {}, []));
+  renderAll();
+
+  await loadHistory();
 }
 
-function renderUser() {
-  const { name, role } = state.user;
-  byId('userName').textContent = name;
-  byId('userRole').textContent = role;
-  byId('userInitials').textContent = name.split(' ').map(word => word[0]).join('');
+async function loadHistory() {
+  const range = state.range;
+  byId('accountChart').classList.add('refreshing');
+  const history = await fetchAccountHistory(range);
+  if (state.range !== range) return; // another range was picked meanwhile
+  state.history = history;
+  state.isLoaded.history = true;
+  if (history.length) state.portfolioValue = history[history.length - 1].value;
+  byId('accountChart').classList.remove('refreshing');
+  renderAll();
 }
 
-function renderNetWorth(investmentValue = 0) {
-  const netWorthEl = byId('moneyBalance');
-  if (!netWorthEl) return;
-  const currentBalance = state.currentAccount ? Number(state.currentAccount.balance) : 0;
-  const savingsBalance = state.savingsAccount ? Number(state.savingsAccount.balance) : 0;
-  const total = currentBalance + savingsBalance + investmentValue;
-  netWorthEl.textContent = formatMoney(total, 2);
+/* ---------- Figures worked out from the data ---------- */
 
-  // Coloured bar and percentages showing how the net worth is split between accounts
-  const accounts = [
-    { key: 'current', id: 'accountCurrent', value: currentBalance },
-    { key: 'savings', id: 'accountSavings', value: savingsBalance },
-    { key: 'investments', id: 'accountInvestment', value: investmentValue },
-  ].filter(account => account.value > 0);
-  byId('moneySplit').innerHTML = accounts.map(account =>
-    `<span class="${account.key}" style="flex: ${account.value} 1 0;"></span>`
-  ).join('');
-  accounts.forEach(account => {
-    byId(account.id + 'Share').textContent = total > 0 ? `${(account.value / total * 100).toFixed(1)}% of net worth` : '0.0% of net worth';
-  });
+const isMoneyIn = tx => tx.type === 'incoming' || tx.type === 'deposit';
+const sum = (items, pick) => items.reduce((total, item) => total + pick(item), 0);
+
+function addDays(isoDate, days) {
+  const date = new Date(isoDate + 'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 }
 
-function renderCashFlow() {
-  const income = state.currentAccount ? Number(state.currentAccount.monthly_inflow) : 0;
-  const spending = state.currentAccount ? Number(state.currentAccount.monthly_outflow) : 0;
-  const spent = income > 0 ? spending / income * 100 : 0;
-  byId('moneyIncome').textContent = formatMoney(income, 2);
-  byId('moneySpending').textContent = formatMoney(spending, 2);
-  byId('moneyLeftOver').textContent = formatMoney(income - spending, 2);
-  byId('moneySpentBar').style.width = `${clamp(spent, 0, 100)}%`;
-  byId('moneySpentText').textContent = income > 0
-    ? `You have spent ${Math.round(spent)}% of this month's income`
-    : 'No income recorded yet';
+function todayIso() {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, '0')).join('-');
 }
 
-function renderAccount() {
-  renderRangeButtons();
-  const points = getVisibleHistory();
-  if (points.length === 0) {
-    renderNetWorth(0);
-    byId('accountValue').textContent = '—';
-    byId('accountChange').innerHTML = '';
-    const message = state.historyLoaded ? 'Price history is unavailable right now.' : 'Loading price history…';
-    byId('accountChart').innerHTML = `<div class="chart-message">${message}</div>`;
-    return;
+// Walks back from today's balance through the transactions, giving one point per day
+// from the day before the first transaction.
+function getDailyBalances(balance, transactions) {
+  if (transactions.length === 0) return [];
+  const dates = transactions.map(tx => tx.date).sort();
+  const start = addDays(dates[0], -1);
+  const newest = dates[dates.length - 1];
+  const end = todayIso() > newest ? todayIso() : newest;
+
+  const points = [];
+  let value = balance;
+  for (let date = end; date >= start; date = addDays(date, -1)) {
+    const moved = transactions.filter(tx => tx.date === date);
+    points.push({ date, value: Math.round(value * 100) / 100, moved });
+    value -= sum(moved, tx => isMoneyIn(tx) ? tx.amount : -tx.amount);
   }
-
-  const first = points[0].value;
-  const last = points[points.length - 1].value;
-
-  byId('accountValue').textContent = formatMoney(last, 2);
-  byId('accountInvestment').textContent = formatMoney(last, 2);
-  renderNetWorth(last);
-  byId('accountChange').innerHTML = changeBadge(percentChange(first, last)) +
-    ` <span class="muted">since ${formatDate(points[0].date, true)}</span>`;
-
-  drawAccountChart(byId('accountChart'), points);
+  return points.reverse();
 }
 
-// The history for the selected range. 'ALL' starts at the first purchase, because
-// the backend returns prices from long before the user owned anything.
-function getVisibleHistory() {
-  if (state.range !== 'ALL') return state.history.slice(-RANGES[state.range]);
-  const purchaseDates = state.holdings.map(lot => lot.timestamp.slice(0, 10)).sort();
-  if (purchaseDates.length === 0) return state.history;
-  const sincePurchase = state.history.filter(point => point.date >= purchaseDates[0]);
-  return sincePurchase.length > 1 ? sincePurchase : state.history.slice(-2);
+// The latest month with current account payments, added up from the payments themselves
+// so that every figure agrees with the transactions on screen.
+function getMonth() {
+  const newest = state.currentTransactions.map(tx => tx.date).sort().pop() || todayIso();
+  const transactions = state.currentTransactions.filter(tx => tx.date.slice(0, 7) === newest.slice(0, 7));
+  return {
+    name: new Date(newest + 'T00:00:00').toLocaleDateString('en-US', { month: 'long' }),
+    transactions,
+    moneyIn: sum(transactions.filter(isMoneyIn), tx => tx.amount),
+    moneyOut: sum(transactions.filter(tx => !isMoneyIn(tx)), tx => tx.amount),
+  };
 }
 
-function renderRangeButtons() {
-  byId('rangeButtons').innerHTML = Object.keys(RANGES).map(range =>
-    `<button type="button" class="${range === state.range ? 'on' : ''}" data-range="${range}" aria-pressed="${range === state.range}">${range === 'ALL' ? 'All' : range}</button>`
-  ).join('');
+function getAccounts() {
+  const accounts = [
+    { key: 'current', name: 'Current account', value: state.current?.balance },
+    { key: 'savings', name: 'Savings account', value: state.savings?.balance },
+    { key: 'investments', name: 'Investments', value: state.portfolioValue },
+  ];
+  const known = accounts.filter(account => account.value > 0);
+  const total = sum(known, account => account.value);
+  return { accounts: accounts.map(account => ({ ...account, share: account.value > 0 ? account.value / total : 0 })), total };
 }
 
 // Combines repeat purchases of the same stock into one position.
-// value, gain and gainPercent are null when there is no live price.
+// value, gain and gainPercent are null when the backend sends no live price.
 function getPositions() {
   const positions = new Map();
   for (const lot of state.holdings) {
@@ -388,167 +188,352 @@ function getPositions() {
   });
 }
 
-const HOLDING_SORTS = {
-  value: (a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity) || 0,
-  return: (a, b) => (b.gainPercent ?? -Infinity) - (a.gainPercent ?? -Infinity) || 0,
-  name: (a, b) => a.name.localeCompare(b.name),
+// The history for the selected range. 'ALL' starts at the first purchase, because
+// the backend returns prices from long before the user owned anything.
+function getVisibleHistory() {
+  if (state.range !== 'ALL' || state.holdings.length === 0) return state.history;
+  const firstPurchase = state.holdings.map(lot => lot.timestamp.slice(0, 10)).sort()[0];
+  const sincePurchase = state.history.filter(point => point.date >= firstPurchase);
+  return sincePurchase.length > 1 ? sincePurchase : state.history.slice(-2);
+}
+
+/* ---------- Rendering: every view ---------- */
+
+const RENDERERS = {
+  coach: renderMessages,
+  money: renderMoney,
+  current: renderCurrent,
+  savings: renderSavings,
+  investments: renderInvestments,
 };
 
-function renderHoldings() {
-  const positions = getPositions();
-  renderInvestmentTotals(positions);
-  renderAllocation(positions);
+// Charts can only be sized while visible, so only the open view is drawn.
+function renderAll() {
+  renderNetWorth();
+  if (state.view !== 'coach') RENDERERS[state.view]?.();
+}
 
-  if (positions.length === 0) {
-    byId('holdings').innerHTML = `<li class="muted">${state.holdingsLoaded ? 'No holdings to show.' : 'Loading holdings…'}</li>`;
+function renderUser() {
+  const { name, role } = state.user;
+  byId('userName').textContent = name;
+  byId('userRole').textContent = role;
+  byId('userInitials').textContent = name.split(' ').filter(Boolean).map(word => word[0]).join('').slice(0, 2);
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  byId('homeGreeting').textContent = name ? `${greeting}, ${name.split(' ')[0]}` : greeting;
+}
+
+const setText = (selector, text) =>
+  document.querySelectorAll(selector).forEach(element => { element.textContent = text; });
+
+// The figures and lists that appear in more than one view
+function renderNetWorth() {
+  const { accounts, total } = getAccounts();
+  setText('[data-net-worth]', total > 0 ? formatMoney(total, 2) : '—');
+
+  // Never pass off a partial total as the whole
+  const isMissingInvestments = state.portfolioValue === null;
+  byId('moneyLabel').textContent = !isMissingInvestments || total === 0 ? 'Net worth'
+    : state.isLoaded.history ? 'Net worth, without investments' : 'Net worth, still adding investments';
+
+  const list = accounts.map(account => `
+    <li><a href="#${account.key}"><i class="key ${account.key}"></i><span>${account.name}</span><b>${account.value == null ? '—' : formatMoney(account.value, 2)}</b></a></li>`).join('');
+  byId('homeSplitList').innerHTML = byId('coachSplitList').innerHTML = list;
+  byId('homeSplit').innerHTML = accounts.filter(account => account.share > 0).map(account =>
+    `<span class="${account.key}" style="flex-grow: ${account.share}"></span>`).join('');
+
+  const month = getMonth();
+  setText('[data-month]', month.name);
+  setText('[data-money-in]', state.current ? formatMoney(month.moneyIn, 2) : '—');
+  setText('[data-money-out]', state.current ? formatMoney(month.moneyOut, 2) : '—');
+  setText('[data-left-over]', state.current ? formatMoney(month.moneyIn - month.moneyOut, 2) : '—');
+}
+
+function renderPaymentLists() {
+  const upcoming = UPCOMING_PAYMENTS.map(payment => {
+    const [month, day] = formatDate(payment.date).split(' ');
+    return paymentRow(`<small>${month}</small>${day}`, payment.name, `Due ${formatDate(payment.date, true)}`, payment.amount);
+  }).join('');
+  document.querySelectorAll('[data-upcoming]').forEach(list => { list.innerHTML = upcoming; });
+  setText('[data-upcoming-total]', `${formatMoney(sum(UPCOMING_PAYMENTS, payment => payment.amount), 2)} total`);
+
+  byId('regularPayments').innerHTML = REGULAR_PAYMENTS.map(payment =>
+    paymentRow(payment.day, payment.name, `Monthly, on the ${ordinal(payment.day)}`, payment.amount)).join('');
+  byId('regularTotal').textContent = `${formatMoney(sum(REGULAR_PAYMENTS, payment => payment.amount), 2)} a month`;
+}
+
+const paymentRow = (day, name, detail, amount) => `
+  <li>
+    <span class="day" aria-hidden="true">${day}</span>
+    <span class="what"><b>${escapeHtml(name)}</b><small>${detail}</small></span>
+    <span class="amount">${formatMoney(amount, 2)}</span>
+  </li>`;
+
+/* ---------- Rendering: My money ---------- */
+
+function renderMoney() {
+  renderNotes();
+
+  renderFlow();
+  renderTransactionList('transactionHistory', state.currentTransactions.slice(0, 5), state.filters.recent);
+}
+
+function renderFlow() {
+  const { name, transactions, moneyIn, moneyOut } = getMonth();
+  if (transactions.length === 0) {
+    byId('flowSummary').textContent = '';
+    byId('flowChart').innerHTML = emptyMessage('No payments to show.', state.isLoaded.accounts);
     return;
   }
 
-  byId('holdings').innerHTML = positions.sort(HOLDING_SORTS[activeHoldingSort]).map(position => {
-    const { ticker, name, shares, cost, price, value, gain, gainPercent } = position;
-    const details = [
-      `${shares.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${shares === 1 ? 'share' : 'shares'}`,
-      price === null ? '' : `now ${formatMoney(price, 2)}`,
-      `paid ${formatMoney(cost / shares, 2)}`,
-    ].filter(Boolean).map(detail => `<span class="holding-detail">${detail}</span>`).join('');
-    const percent = gainPercent === null ? '' : ` (${formatSignedPercent(gainPercent)})`;
-    const result = value === null
-      ? '<b>—</b><small class="muted">Price unavailable</small>'
-      : `<b>${formatMoney(value, 2)}</b><small class="${gainClass(gain)}">${formatSignedMoney(gain)}${percent}</small>`;
+  const sources = groupPayments(transactions.filter(isMoneyIn), tx => tx.description, 4);
+  const uses = groupPayments(transactions.filter(tx => !isMoneyIn(tx)), tx => tx.category || 'Other', 8)
+    .map(use => ({ ...use, kind: use.name === 'Savings' ? 'savings' : 'spent' }));
+  const biggest = uses.find(use => use.kind === 'spent');
+
+  // Both sides must add up: what's left stays in the account, and any shortfall came out of it
+  const left = moneyIn - moneyOut;
+  uses.sort((a, b) => (b.kind === 'savings') - (a.kind === 'savings')); // what was kept, then what was spent
+  if (left > 0) uses.unshift({ name: 'Left over', amount: left, kind: 'current', items: [] });
+  if (left < 0) sources.push({ name: 'From your balance', amount: -left, items: [] });
+
+  const cost = biggest ? ` ${biggest.name} was your biggest cost.` : '';
+  byId('flowSummary').textContent = left >= 0
+    ? `${Math.round(left / moneyIn * 100)}% of what came in is still in your current account.${cost}`
+    : `${formatMoney(-left, 2)} more went out than came in.${cost}`;
+  drawFlow(byId('flowChart'), sources, uses, `Where money came from and where it went in ${name}`);
+}
+
+// Adds up payments that share a name, biggest first. Past the limit, the smallest become "Everything else".
+function groupPayments(transactions, nameOf, limit) {
+  const groups = new Map();
+  for (const tx of transactions) {
+    const group = groups.get(nameOf(tx)) || { name: nameOf(tx), amount: 0, items: [] };
+    group.amount += tx.amount;
+    group.items.push({ name: tx.description, date: tx.date, amount: tx.amount });
+    groups.set(group.name, group);
+  }
+  const sorted = [...groups.values()].sort((a, b) => b.amount - a.amount);
+  if (sorted.length <= limit) return sorted;
+  const rest = sorted.slice(limit - 1);
+  return [...sorted.slice(0, limit - 1), {
+    name: 'Everything else', amount: sum(rest, group => group.amount), items: rest.flatMap(group => group.items),
+  }];
+}
+
+// The three accounts as banknotes. Each note's area is its share of net worth:
+// the largest takes the left, the other two share the right.
+function renderNotes() {
+  const notes = getAccounts().accounts.filter(account => account.share > 0).sort((a, b) => b.share - a.share);
+  const container = byId('moneyNotes');
+  if (notes.length === 0) {
+    container.innerHTML = emptyMessage('No accounts to show.', state.isLoaded.accounts);
+    return;
+  }
+  const note = ({ key, name, value, share }, grow) => `
+    <a class="banknote ${key}" href="#${key}" style="flex-grow: ${grow}">
+      <svg data-engraving="${key}"></svg>
+      <span class="banknote-name">${name}</span>
+      <b>${formatMoney(value, 2)}</b>
+      <span>${(share * 100).toFixed(1)}% of net worth</span>
+    </a>`;
+  const [largest, ...others] = notes;
+  const rest = sum(others, account => account.share);
+  container.innerHTML = note(largest, largest.share) + (others.length
+    ? `<div class="notes-rest" style="flex-grow: ${rest}">${others.map(account => note(account, account.share / rest)).join('')}</div>`
+    : '');
+  drawEngravings(container);
+}
+
+/* ---------- Rendering: accounts ---------- */
+
+// Tooltip for a day on a balance chart: the balance, then whatever moved it
+function describeBalance({ date, value, moved }) {
+  const moves = moved.map(tx =>
+    `<span>${isMoneyIn(tx) ? '+' : '−'}${formatMoney(tx.amount, 2)} ${escapeHtml(tx.description)}</span>`).join('');
+  return `<span>${formatDate(date, true)}</span><b>${formatMoney(value, 2)}</b>${moves}`;
+}
+
+function drawBalanceChart(id, account, transactions) {
+  const points = account ? getDailyBalances(account.balance, transactions) : [];
+  if (points.length < 2) {
+    byId(id).innerHTML = emptyMessage('No balance history to show.', state.isLoaded.accounts);
+    return points;
+  }
+  const first = points[0];
+  const last = points[points.length - 1];
+  drawLineChart(byId(id), points, {
+    height: chartHeight(),
+    stepped: true,
+    describe: describeBalance,
+    label: `Daily balance, from ${formatMoney(first.value, 2)} on ${formatDate(first.date, true)} to ${formatMoney(last.value, 2)} today. Use the arrow keys to move through the days.`,
+  });
+  return points;
+}
+
+function renderCurrent() {
+  if (state.current) {
+    const { moneyIn, moneyOut } = getMonth();
+    byId('currentBalance').textContent = formatMoney(state.current.balance, 2);
+    byId('currentIn').textContent = formatSignedMoney(moneyIn);
+    byId('currentOut').textContent = formatSignedMoney(-moneyOut);
+    byId('currentDifference').textContent = formatSignedMoney(moneyIn - moneyOut);
+  }
+  drawBalanceChart('currentChart', state.current, state.currentTransactions);
+  renderTransactionList('currentTransactionHistory', state.currentTransactions, state.filters.current);
+
+  const totals = {};
+  for (const tx of state.currentTransactions) {
+    if (!isMoneyIn(tx)) totals[tx.category || 'Other'] = (totals[tx.category || 'Other'] || 0) + tx.amount;
+  }
+  renderBars('currentCategories', Object.entries(totals)
+    .map(([name, amount]) => ({ name, amount, text: formatMoney(amount, 2) }))
+    .sort((a, b) => b.amount - a.amount));
+}
+
+function renderSavings() {
+  if (state.savings) {
+    byId('savingsBalance').textContent = formatMoney(state.savings.balance, 2);
+    byId('savingsRate').textContent = `${state.savings.interest_rate.toFixed(2)}%`;
+    byId('savingsDeposited').textContent = formatMoney(state.savings.total_deposited, 2);
+  }
+  const points = drawBalanceChart('savingsChart', state.savings, state.savingsTransactions);
+  byId('savingsChange').textContent = points.length > 1
+    ? describeChange(points[points.length - 1].value - points[0].value, points[0].value, points[0].date) : '';
+  renderTransactionList('savingsTransactionHistory', state.savingsTransactions, state.filters.savings);
+
+  const isInterest = tx => isMoneyIn(tx) && /^interest/i.test(tx.description);
+  const total = matches => sum(state.savingsTransactions.filter(matches), tx => tx.amount);
+  renderBars('savingsMovers', [
+    { name: 'Deposits', amount: total(tx => isMoneyIn(tx) && !isInterest(tx)), sign: 1 },
+    { name: 'Interest', amount: total(isInterest), sign: 1 },
+    { name: 'Withdrawals', amount: total(tx => !isMoneyIn(tx)), sign: -1 },
+  ].filter(mover => mover.amount > 0).map(mover => ({ ...mover, text: formatSignedMoney(mover.amount * mover.sign) })));
+}
+
+// bars: [{ name, amount, text }]
+function renderBars(id, bars) {
+  const longest = Math.max(...bars.map(bar => bar.amount), 1);
+  byId(id).innerHTML = bars.length === 0 ? emptyMessage('Nothing to show yet.', state.isLoaded.accounts) : bars.map(bar => `
+    <div>
+      <span>${escapeHtml(bar.name)}</span><b>${bar.text}</b>
+      <i style="width: ${(bar.amount / longest * 100).toFixed(1)}%"></i>
+    </div>`).join('');
+}
+
+// Fills a list with transactions. filter is 'all' or a transaction type.
+function renderTransactionList(listId, transactions, filter) {
+  const shown = filter === 'all' ? transactions : transactions.filter(tx => tx.type === filter);
+  if (shown.length === 0) {
+    byId(listId).innerHTML = `<li>${emptyMessage('No transactions found.', state.isLoaded.accounts)}</li>`;
+    return;
+  }
+  byId(listId).innerHTML = shown.map(tx => {
+    const [month, day] = formatDate(tx.date).split(' ');
+    const details = [tx.category, tx.status && tx.status !== 'Completed' ? tx.status : '']; // status only matters until it's done
     return `
-      <li class="money-row">
-        <span class="holding-ticker">${escapeHtml(ticker)}</span>
-        <span class="money-row-main"><b>${escapeHtml(name)}</b><small>${details}</small></span>
-        <span class="holding-value">${result}</span>
+      <li>
+        <time class="day" datetime="${escapeHtml(tx.date)}"><small>${month}</small>${day}</time>
+        <span class="what"><b>${escapeHtml(tx.description)}</b><small>${escapeHtml(details.filter(Boolean).join(', '))}</small></span>
+        <span class="amount ${isMoneyIn(tx) ? 'in' : ''}">${formatSignedMoney(isMoneyIn(tx) ? tx.amount : -tx.amount)}</span>
       </li>`;
   }).join('');
 }
 
-function renderInvestmentTotals(positions) {
-  const cost = positions.reduce((sum, position) => sum + position.cost, 0);
-  byId('investedTotal').textContent = positions.length ? formatMoney(cost, 2) : '—';
+/* ---------- Rendering: Investments ---------- */
 
-  // A partial total would be misleading, so only show the gain when every price is known
-  const isPriced = positions.length > 0 && positions.every(position => position.value !== null);
-  const gain = isPriced ? positions.reduce((sum, position) => sum + position.gain, 0) : null;
-  const gainEl = byId('investedGain');
-  const returnEl = byId('investedReturn');
-  gainEl.textContent = gain === null ? '—' : formatSignedMoney(gain);
-  returnEl.textContent = gain === null || cost === 0 ? '—' : formatSignedPercent(gain / cost * 100);
-  gainEl.className = returnEl.className = gain === null ? '' : gainClass(gain);
+function renderInvestments() {
+  const positions = getPositions();
+  const cost = sum(positions, position => position.cost);
+  const gain = state.portfolioValue === null || cost === 0 ? null : state.portfolioValue - cost;
+  byId('accountValue').textContent = state.portfolioValue === null ? '—' : formatMoney(state.portfolioValue, 2);
+  byId('investedTotal').textContent = cost ? formatMoney(cost, 2) : '—';
+  byId('investedGain').textContent = gain === null ? '—' : formatSignedMoney(gain);
+  byId('investedReturn').textContent = gain === null ? '—' : formatSignedPercent(gain / cost * 100);
+
+  renderPriceChart(cost);
+  renderHoldings(positions, cost);
 }
 
-function renderAllocation(positions) {
-  const priced = positions.filter(position => position.value !== null).sort(HOLDING_SORTS.value);
-  const total = priced.reduce((sum, position) => sum + position.value, 0);
-  if (total === 0) {
-    byId('allocation').innerHTML = `<div class="muted">${state.holdingsLoaded ? 'Needs live prices to calculate.' : 'Loading…'}</div>`;
+function renderPriceChart(cost) {
+  const points = getVisibleHistory();
+  if (points.length < 2) {
+    byId('accountChange').textContent = '';
+    byId('accountChart').innerHTML = emptyMessage('Price history is unavailable right now.', state.isLoaded.history);
     return;
   }
-  byId('allocation').innerHTML = priced.map(position => {
-    const share = (position.value / total * 100).toFixed(1);
-    return `
-      <div>
-        <div class="category-row"><span>${escapeHtml(position.name)}</span><b>${share}%</b></div>
-        <div class="category-bar"><div class="category-bar-fill" style="width: ${share}%;"></div></div>
-      </div>`;
-  }).join('');
-}
-
-// "+20.25%" in green, "-5.68%" in red
-function changeBadge(change) {
-  const colorClass = change < 0 ? 'down' : 'up';
-  const sign = change > 0 ? '+' : '';
-  return `<span class="badge ${colorClass}">${sign}${change.toFixed(2)}%</span>`;
-}
-
-const CHART_HEIGHT = 300;
-const CHART_MARGIN = { left: 60, right: 14, top: 12, bottom: 28 };
-
-function drawAccountChart(container, points) {
-  container.innerHTML = '';
-  const width = container.clientWidth;
-  if (width === 0 || points.length < 2) return;
-
-  // --- Work out where each point goes on the screen ---
-  const { left, right, top, bottom } = CHART_MARGIN;
-  const plotWidth = width - left - right;
-  const plotHeight = CHART_HEIGHT - top - bottom;
-
-  const values = points.map(point => point.value);
-  const padding = (Math.max(...values) - Math.min(...values)) * 0.1 || 1;
-  const minValue = Math.min(...values) - padding;
-  const maxValue = Math.max(...values) + padding;
-
-  const xAt = index => left + plotWidth * index / (points.length - 1);
-  const yAt = value => top + plotHeight * (1 - (value - minValue) / (maxValue - minValue));
-
-  const svg = svgEl('svg', { viewBox: `0 0 ${width} ${CHART_HEIGHT}`, height: CHART_HEIGHT }, container);
-
-  // --- Gridlines with value labels on the left ---
-  for (let step = 0; step <= 4; step++) {
-    const value = minValue + (maxValue - minValue) * step / 4;
-    svgEl('line', { x1: left, x2: width - right, y1: yAt(value), y2: yAt(value), class: 'grid-line' }, svg);
-    svgEl('text', { x: left - 8, y: yAt(value) + 4, 'text-anchor': 'end' }, svg, formatCompactMoney(value));
-  }
-
-  // --- Date labels along the bottom ---
-  const labelCount = clamp(Math.floor(plotWidth / 70), 2, Math.min(6, points.length));
-  for (let n = 0; n < labelCount; n++) {
-    const index = Math.round((points.length - 1) * n / (labelCount - 1));
-    svgEl('text', { x: xAt(index), y: CHART_HEIGHT - 8, 'text-anchor': n === 0 ? 'start' : n === labelCount - 1 ? 'end' : 'middle' }, svg, formatDate(points[index].date, false));
-  }
-
-  // --- The line and the shaded area under it ---
-  const linePath = points.map((point, i) => `${i === 0 ? 'M' : 'L'}${xAt(i)} ${yAt(point.value)}`).join(' ');
-  const baseline = CHART_HEIGHT - bottom;
-  svgEl('path', { d: `${linePath} L${xAt(points.length - 1)} ${baseline} L${left} ${baseline} Z`, class: 'area' }, svg);
-  svgEl('path', { d: linePath, class: 'line' }, svg);
-
-  // --- Hover: guide line, marker dot and tooltip (hidden until the pointer is over the graph) ---
-  const guide = svgEl('line', { y1: top, y2: baseline, class: 'guide' }, svg);
-  const dot = svgEl('circle', { r: 5, class: 'dot' }, svg);
-  const tooltip = document.createElement('div');
-  tooltip.className = 'tooltip';
-  container.appendChild(tooltip);
-  hideHover();
-
-  const hoverArea = svgEl('rect', { x: left, y: top, width: plotWidth, height: plotHeight, fill: 'transparent' }, svg);
-  hoverArea.addEventListener('pointermove', event => {
-    const mouseX = event.clientX - svg.getBoundingClientRect().left;
-    const index = Math.round((mouseX - left) / plotWidth * (points.length - 1));
-    showHover(clamp(index, 0, points.length - 1));
+  const first = points[0];
+  const last = points[points.length - 1];
+  byId('accountChange').textContent = describeChange(last.value - first.value, first.value, first.date);
+  drawLineChart(byId('accountChart'), points, {
+    height: chartHeight(1.15),
+    reference: cost ? { value: cost, label: `You paid ${formatMoney(cost)}` } : undefined,
+    markers: state.holdings.map(lot => ({ date: lot.timestamp.slice(0, 10), label: lot.ticker })),
+    describe: (point, previous) => {
+      const change = previous ? `<span>${formatSignedPercent((point.value / previous.value - 1) * 100)} on the day before</span>` : '';
+      return `<span>${formatDate(point.date, true)}</span><b>${formatMoney(point.value, 2)}</b>${change}`;
+    },
+    label: `Portfolio value, from ${formatMoney(first.value, 2)} on ${formatDate(first.date, true)} to ${formatMoney(last.value, 2)}. Use the arrow keys to move through the days.`,
   });
-  hoverArea.addEventListener('pointerleave', hideHover);
+}
 
-  function showHover(index) {
-    const point = points[index];
-    const x = xAt(index);
-    const y = yAt(point.value);
+const HOLDING_SORTS = {
+  value: (a, b) => (b.value ?? b.cost) - (a.value ?? a.cost),
+  return: (a, b) => (b.gainPercent ?? -Infinity) - (a.gainPercent ?? -Infinity) || 0,
+  name: (a, b) => a.name.localeCompare(b.name),
+};
 
-    guide.setAttribute('x1', x);
-    guide.setAttribute('x2', x);
-    dot.setAttribute('cx', x);
-    dot.setAttribute('cy', y);
-
-    // Compare with the previous day, if there is one
-    let dayChange = '';
-    if (index > 0) {
-      const change = percentChange(points[index - 1].value, point.value);
-      dayChange = `<span class="${change < 0 ? 'down' : 'up'}">${change > 0 ? '+' : ''}${change.toFixed(2)}% vs previous day</span>`;
-    }
-    tooltip.innerHTML = `<span class="muted">${formatDate(point.date, true)}</span><b>${formatMoney(point.value)}</b>${dayChange}`;
-
-    // Keep the tooltip inside the graph, so it never runs off the top or the sides
-    tooltip.style.left = clamp(x, 80, width - 80) + 'px';
-    tooltip.style.top = Math.max(y, 80) + 'px';
-
-    guide.style.display = dot.style.display = tooltip.style.display = '';
+function renderHoldings(positions, cost) {
+  // Without a live price for every holding, compare them by what was paid instead
+  const isPriced = positions.length > 0 && positions.every(position => position.value !== null);
+  byId('sortByReturn').hidden = !isPriced;
+  if (positions.length === 0) {
+    byId('holdings').innerHTML = emptyMessage('No holdings to show.', state.isLoaded.holdings);
+    return;
   }
 
-  function hideHover() {
-    guide.style.display = dot.style.display = tooltip.style.display = 'none';
-  }
+  const total = isPriced ? sum(positions, position => position.value) : cost;
+  const largest = Math.max(...positions.map(position => position.value ?? position.cost));
+  const rows = positions.sort(HOLDING_SORTS[state.filters.holdings]).map(position => {
+    const size = isPriced ? position.value : position.cost;
+    return `
+      <tr>
+        <th scope="row"><b>${escapeHtml(position.ticker)}</b><span>${escapeHtml(position.name)}</span></th>
+        <td class="num" data-label="Shares">${position.shares.toLocaleString('en-US', { maximumFractionDigits: 6 })}</td>
+        <td class="num" data-label="Average price paid">${formatMoney(position.cost / position.shares, 2)}</td>
+        <td class="num" data-label="Amount invested">${formatMoney(position.cost, 2)}</td>
+        ${isPriced ? `<td class="num" data-label="Value now">${formatMoney(position.value, 2)}</td>
+        <td class="num" data-label="Gain or loss">${formatSignedMoney(position.gain)} (${formatSignedPercent(position.gainPercent)})</td>` : ''}
+        <td class="share" data-label="Share"><span><i style="width: ${(size / largest * 100).toFixed(1)}%"></i></span>${(size / total * 100).toFixed(1)}%</td>
+      </tr>`;
+  }).join('');
+  byId('holdings').innerHTML = `
+    <table>
+      <thead><tr>
+        <th scope="col">Holding</th><th scope="col" class="num">Shares</th><th scope="col" class="num">Average price paid</th><th scope="col" class="num">Amount invested</th>
+        ${isPriced ? '<th scope="col" class="num">Value now</th><th scope="col" class="num">Gain or loss</th>' : ''}
+        <th scope="col" class="share">${isPriced ? 'Share of value' : 'Share of amount invested'}</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+/* ---------- Coach ---------- */
+
+function setPreviousSessions(sessions) {
+  const loadedChats = sessions
+    .filter(session => Array.isArray(session.interactions) && session.interactions.length > 0)
+    .reverse()
+    .map(session => ({
+      id: session.session_id,
+      title: session.interactions[0].input || 'Previous chat',
+      messages: session.interactions.flatMap(item => [{ role: 'user', text: item.input }, { role: 'ai', text: item.output }]),
+      isWaiting: false,
+      hasFailed: false,
+    }))
+    .filter(chat => !state.chats.some(existing => existing.id === chat.id)); // started while this was loading
+  state.chats = [...state.chats, ...loadedChats];
+  renderChatList();
 }
 
 function getActiveChat() {
@@ -578,7 +563,12 @@ function switchChat(chatId) {
 }
 
 async function handleDeleteChat(chatId) {
-  await deleteSession(chatId);
+  try {
+    await callBackend('/api/sessions', { session_id: chatId }, 'DELETE');
+  } catch (error) {
+    console.error('Could not delete chat:', error); // keep it listed, it still exists
+    return;
+  }
   state.chats = state.chats.filter(chat => chat.id !== chatId);
 
   if (state.chats.length === 0) {
@@ -615,10 +605,12 @@ function renderMessages() {
   if (chat.messages.length === 0) {
     messagesEl.innerHTML = `
       <div class="chat-welcome">
+        <svg data-engraving="investments savings current"></svg>
         <h3>What would you like to work on?</h3>
         <p>Talk through a money question, or start with one of these.</p>
-        <div class="chat-starters">${CHAT_STARTERS.map(text => `<button type="button" data-starter>${escapeHtml(text)}</button>`).join('')}</div>
+        <div class="starters">${starterButtons()}</div>
       </div>`;
+    drawEngravings(messagesEl);
     return;
   }
 
@@ -633,6 +625,9 @@ function renderMessages() {
   messagesEl.innerHTML = html;
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
+
+const starterButtons = () =>
+  CHAT_STARTERS.map(text => `<button type="button" data-starter>${escapeHtml(text)}</button>`).join('');
 
 // Turns the coach's reply into HTML: paragraphs, headings, lists and **bold**.
 // The text is escaped first, so any HTML inside a reply is shown as plain text.
@@ -684,7 +679,7 @@ function submitMessage(text) {
   if (!chat || chat.isWaiting) return;
 
   if (chat.messages.length === 0) {
-    chat.title = text.length > 28 ? text.slice(0, 28) + '…' : text;
+    chat.title = text;
   }
   chat.messages.push({ role: 'user', text });
   requestReply(chat);
@@ -737,206 +732,81 @@ function resizeChatInput() {
   input.style.height = input.scrollHeight + 2 + 'px'; // + 2 for the borders
 }
 
-// view is 'home', 'coach', 'money', 'current', 'savings', 'investments', or 'support'
+
+// Starts a new chat with a question asked from Home
+function askFromHome(text) {
+  location.hash = 'coach';
+  showView('coach');
+  createChat();
+  submitMessage(text);
+}
+
+/* ---------- Navigation and start-up ---------- */
+
+const VIEWS = ['home', 'coach', 'money', 'current', 'savings', 'investments', 'support'];
+
+// The view lives in the address (#savings), so refresh, bookmarks and the back button work.
 function showView(view) {
-  document.querySelectorAll('.nav').forEach(button => {
-    button.classList.toggle('on', button.dataset.view === view);
+  state.view = view;
+  document.body.dataset.view = view;
+  VIEWS.forEach(name => { byId(name).hidden = name !== view; });
+  document.querySelectorAll('.nav').forEach(link => {
+    if (link.hash === '#' + view) {
+      link.setAttribute('aria-current', 'page');
+      link.scrollIntoView({ block: 'nearest', inline: 'center' });
+    } else {
+      link.removeAttribute('aria-current');
+    }
   });
-  byId('home').hidden = view !== 'home';
-  byId('coach').hidden = view !== 'coach';
-  byId('money').hidden = view !== 'money';
-  byId('current').hidden = view !== 'current';
-  byId('savings').hidden = view !== 'savings';
-  byId('investments').hidden = view !== 'investments';
-  byId('support').hidden = view !== 'support';
-  if (view === 'coach') renderMessages(); // scrolls to the latest message
-  renderAll(); // graphs can only be sized while visible
-}
-
-const SAMPLE_TRANSACTIONS = [
-  { description: 'Salary', date: '2026-12-20', type: 'incoming', amount: 3200.00 },
-  { description: 'Supermarket', date: '2026-12-19', type: 'outgoing', amount: 84.50 },
-  { description: 'Freelance refund', date: '2026-12-17', type: 'incoming', amount: 150.00 },
-  { description: 'Electricity bill', date: '2026-12-15', type: 'outgoing', amount: 112.80 },
-  { description: 'Coffee shop', date: '2026-12-14', type: 'outgoing', amount: 6.40 },
-];
-
-const SAMPLE_CURRENT_TRANSACTIONS = [
-  { description: 'Employer Payroll', category: 'Income', date: '2026-12-20', status: 'Completed', type: 'incoming', amount: 3200.00 },
-  { description: 'FreshMart Supermarket', category: 'Groceries', date: '2026-12-19', status: 'Completed', type: 'outgoing', amount: 84.50 },
-  { description: 'Freelance Client Refund', category: 'Income', date: '2026-12-17', status: 'Completed', type: 'incoming', amount: 150.00 },
-  { description: 'GridPower Energy', category: 'Bills & Utilities', date: '2026-12-15', status: 'Completed', type: 'outgoing', amount: 112.80 },
-  { description: 'Corner Coffee Co.', category: 'Dining', date: '2026-12-14', status: 'Completed', type: 'outgoing', amount: 6.40 },
-  { description: 'Metro Rail Pass', category: 'Transport', date: '2026-12-10', status: 'Completed', type: 'outgoing', amount: 68.00 },
-  { description: 'City Apartments', category: 'Housing', date: '2026-12-01', status: 'Completed', type: 'outgoing', amount: 1100.00 },
-  { description: 'Transfer to Savings', category: 'Savings', date: '2026-12-01', status: 'Completed', type: 'outgoing', amount: 500.00 },
-];
-
-const SAMPLE_CATEGORIES = [
-  { name: 'Housing', amount: 1100.00 },
-  { name: 'Savings transfer', amount: 500.00 },
-  { name: 'Bills & Utilities', amount: 112.80 },
-  { name: 'Groceries', amount: 84.50 },
-  { name: 'Transport', amount: 68.00 },
-  { name: 'Dining', amount: 6.40 },
-];
-
-const SAMPLE_SAVINGS_HISTORY = [
-  { date: '2026-07-01', value: 5600.00 },
-  { date: '2026-08-01', value: 6150.00 },
-  { date: '2026-09-01', value: 6720.00 },
-  { date: '2026-10-01', value: 7300.00 },
-  { date: '2026-11-01', value: 7920.00 },
-  { date: '2026-12-01', value: 8450.00 },
-];
-
-const SAMPLE_SAVINGS_TRANSACTIONS = [
-  { description: 'Monthly auto-deposit', date: '2026-12-01', type: 'deposit', amount: 500.00 },
-  { description: 'Interest paid (4.25% AER)', date: '2026-11-30', type: 'deposit', amount: 30.00 },
-  { description: 'Car repair withdrawal', date: '2026-11-18', type: 'withdrawal', amount: 150.00 },
-  { description: 'Monthly auto-deposit', date: '2026-11-01', type: 'deposit', amount: 500.00 },
-  { description: 'Interest paid (4.25% AER)', date: '2026-10-31', type: 'deposit', amount: 26.50 },
-  { description: 'Monthly auto-deposit', date: '2026-10-01', type: 'deposit', amount: 500.00 },
-];
-
-let activeTransactionFilter = 'all';
-let activeCurrentFilter = 'all';
-let activeSavingsFilter = 'all';
-let activeHoldingSort = 'value';
-
-function renderCurrentCategories() {
-  const container = byId('currentCategories');
-  if (!container) return;
-  const totals = {};
-  for (const tx of state.currentTransactions) {
-    if (tx.type !== 'outgoing') continue;
-    const cat = tx.category || 'Other';
-    totals[cat] = (totals[cat] || 0) + Number(tx.amount);
+  window.scrollTo(0, 0);
+  if (view === 'coach') {
+    renderMessages(); // scrolls to the latest message
+    byId('chatInput').focus();
   }
-  const categories = Object.entries(totals)
-    .map(([name, amount]) => ({ name, amount }))
-    .sort((a, b) => b.amount - a.amount);
-
-  if (categories.length === 0) {
-    container.innerHTML = '<div class="muted">No spending categories yet.</div>';
-    return;
-  }
-
-  const max = Math.max(...categories.map(c => c.amount), 1);
-  container.innerHTML = categories.map(cat => `
-    <div>
-      <div class="category-row">
-        <span>${escapeHtml(cat.name)}</span>
-        <b>${formatMoney(cat.amount, 2)}</b>
-      </div>
-      <div class="category-bar">
-        <div class="category-bar-fill" style="width: ${(cat.amount / max * 100).toFixed(1)}%;"></div>
-      </div>
-    </div>`).join('');
+  renderAll();
 }
 
-// Fills a list with transactions. filter is 'all' or one of the transaction types.
-function renderTransactionList(listId, transactions, filter) {
-  const list = byId(listId);
-  if (!list) return;
-
-  const filtered = filter === 'all' ? transactions : transactions.filter(tx => tx.type === filter);
-  if (filtered.length === 0) {
-    list.innerHTML = '<li class="muted">No transactions found.</li>';
-    return;
-  }
-
-  list.innerHTML = filtered.map(tx => {
-    const isMoneyIn = tx.type === 'incoming' || tx.type === 'deposit';
-    const cls = isMoneyIn ? 'in' : 'out';
-    const details = [tx.category, formatDate(tx.date, true)];
-    if (tx.status !== 'Completed') details.push(tx.status); // only worth showing when it isn't done yet
-    return `
-      <li class="money-row">
-        <span class="money-icon ${cls}" aria-hidden="true">${isMoneyIn ? '↓' : '↑'}</span>
-        <span class="money-row-main"><b>${escapeHtml(tx.description)}</b><small>${escapeHtml(details.filter(Boolean).join(' · '))}</small></span>
-        <b class="money-amount ${cls}">${isMoneyIn ? '+' : '-'}${formatMoney(tx.amount, 2)}</b>
-      </li>`;
-  }).join('');
+function openViewFromAddress() {
+  const view = location.hash.slice(1);
+  showView(VIEWS.includes(view) ? view : 'home');
 }
 
-function renderTransactions() {
-  renderTransactionList('transactionHistory', state.currentTransactions.slice(0, 5), activeTransactionFilter);
-}
-
-function renderCurrentTransactions() {
-  renderTransactionList('currentTransactionHistory', state.currentTransactions, activeCurrentFilter);
-}
-
-function renderSavingsTransactions() {
-  renderTransactionList('savingsTransactionHistory', state.savingsTransactions, activeSavingsFilter);
-}
-
-function renderSavingsChart() {
-  const container = byId('savingsChart');
-  if (!container || SAMPLE_SAVINGS_HISTORY.length < 2) return;
-  const first = SAMPLE_SAVINGS_HISTORY[0].value;
-  const last = SAMPLE_SAVINGS_HISTORY[SAMPLE_SAVINGS_HISTORY.length - 1].value;
-  const changeEl = byId('savingsChange');
-  if (changeEl) {
-    changeEl.outerHTML = changeBadge(percentChange(first, last)).replace('<span class="badge', '<span id="savingsChange" class="badge');
-  }
-  byId('savingsSince').textContent = 'since ' + formatDate(SAMPLE_SAVINGS_HISTORY[0].date, true);
-  drawAccountChart(container, SAMPLE_SAVINGS_HISTORY);
+// Makes a group of buttons act as a single choice. Each button's data-value is what it picks.
+function setUpToggle(groupId, value, onPick) {
+  const group = byId(groupId);
+  const mark = picked => group.querySelectorAll('button').forEach(button =>
+    button.setAttribute('aria-pressed', button.dataset.value === picked));
+  mark(value);
+  group.addEventListener('click', event => {
+    const picked = event.target.dataset.value;
+    if (!picked) return;
+    mark(picked);
+    onPick(picked);
+  });
 }
 
 function startApp() {
-  document.querySelectorAll('.nav').forEach(button => {
-    button.addEventListener('click', () => showView(button.dataset.view));
+  drawEngravings();
+  renderUser();
+  renderPaymentLists();
+  byId('homeStarters').innerHTML = starterButtons();
+
+  const filterBy = name => value => { state.filters[name] = value; renderAll(); };
+  setUpToggle('transactionFilterButtons', 'all', filterBy('recent'));
+  setUpToggle('currentTxFilterButtons', 'all', filterBy('current'));
+  setUpToggle('savingsTxFilterButtons', 'all', filterBy('savings'));
+  setUpToggle('holdingSortButtons', 'value', filterBy('holdings'));
+  setUpToggle('rangeButtons', state.range, range => { state.range = range; loadHistory(); });
+
+  byId('homeAskForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const text = byId('homeAskInput').value.trim();
+    if (!text) return byId('homeAskInput').focus();
+    byId('homeAskInput').value = '';
+    askFromHome(text);
   });
-
-  byId('talkItThroughBtn').addEventListener('click', () => showView('coach'));
-  byId('accountCurrentCard').addEventListener('click', () => showView('current'));
-  byId('accountSavingsCard').addEventListener('click', () => showView('savings'));
-  byId('accountInvestmentCard').addEventListener('click', () => showView('investments'));
-
-  byId('currentTxFilterButtons').addEventListener('click', event => {
-    const filter = event.target.dataset.currentFilter;
-    if (!filter) return;
-    activeCurrentFilter = filter;
-    byId('currentTxFilterButtons').querySelectorAll('button').forEach(button => {
-      button.classList.toggle('on', button.dataset.currentFilter === filter);
-    });
-    renderCurrentTransactions();
-  });
-
-  byId('savingsTxFilterButtons').addEventListener('click', event => {
-    const filter = event.target.dataset.savingsFilter;
-    if (!filter) return;
-    activeSavingsFilter = filter;
-    byId('savingsTxFilterButtons').querySelectorAll('button').forEach(button => {
-      button.classList.toggle('on', button.dataset.savingsFilter === filter);
-    });
-    renderSavingsTransactions();
-  });
-
-  byId('transactionFilterButtons').addEventListener('click', event => {
-    const filter = event.target.dataset.txFilter;
-    if (!filter) return;
-    activeTransactionFilter = filter;
-    byId('transactionFilterButtons').querySelectorAll('button').forEach(button => {
-      button.classList.toggle('on', button.dataset.txFilter === filter);
-    });
-    renderTransactions();
-  });
-
-  byId('holdingSortButtons').addEventListener('click', event => {
-    const sort = event.target.dataset.holdingSort;
-    if (!sort) return;
-    activeHoldingSort = sort;
-    byId('holdingSortButtons').querySelectorAll('button').forEach(button => {
-      button.classList.toggle('on', button.dataset.holdingSort === sort);
-    });
-    renderHoldings();
-  });
-
-  byId('rangeButtons').addEventListener('click', event => {
-    if (event.target.dataset.range) setRange(event.target.dataset.range);
+  byId('homeStarters').addEventListener('click', event => {
+    if (event.target.matches('[data-starter]')) askFromHome(event.target.textContent);
   });
 
   byId('chatForm').addEventListener('submit', handleChatSubmit);
@@ -953,13 +823,9 @@ function startApp() {
   byId('newChatBtn').addEventListener('click', createChat);
   byId('chatList').addEventListener('click', event => {
     const deleteBtn = event.target.closest('.chat-delete');
-    if (deleteBtn && deleteBtn.dataset.deleteId) {
-      event.stopPropagation();
-      handleDeleteChat(deleteBtn.dataset.deleteId);
-      return;
-    }
+    if (deleteBtn) return handleDeleteChat(deleteBtn.dataset.deleteId);
     const item = event.target.closest('.chat-item');
-    if (item && item.dataset.chatId) switchChat(item.dataset.chatId);
+    if (item) switchChat(item.dataset.chatId);
   });
 
   let resizeFrame;
@@ -967,43 +833,37 @@ function startApp() {
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(renderAll);
   });
+  window.addEventListener('hashchange', openViewFromAddress);
 
-  renderCashFlow();
-  renderTransactions();
-  renderCurrentCategories();
-  renderCurrentTransactions();
-  renderSavingsTransactions();
-  renderSavingsChart();
   createChat();
+  openViewFromAddress();
   loadDashboardData();
 }
 
+/* ---------- Helpers ---------- */
+
 const byId = id => document.getElementById(id);
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const clamp = (number, min, max) => Math.min(Math.max(number, min), max);
-const percentChange = (from, to) => (to / from - 1) * 100;
 
-// 375285 -> "$ 375,285"   (decimals = 2 -> "$ 375,285.00")
+// Charts take a share of the window's height, so they fill large screens
+const chartHeight = (scale = 1) => Math.round(clamp(window.innerHeight * 0.36, 240, 460) * scale);
+
+const emptyMessage = (message, isLoaded) => `<p class="empty">${isLoaded ? message : 'Loading…'}</p>`;
+
+// 375285 -> "$375,285"   (decimals = 2 -> "$375,285.00")
 function formatMoney(value, decimals = 0) {
-  return '$ ' + value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const amount = Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return `${value < 0 ? '−' : ''}$${amount}`;
 }
 
-const gainClass = gain => gain < 0 ? 'down' : 'up';
+// 12.5 -> "+$12.50", -12.5 -> "−$12.50"
+const formatSignedMoney = value => (value < 0 ? '' : '+') + formatMoney(value, 2);
 
-// 12.5 -> "+$ 12.50", -12.5 -> "-$ 12.50"
-function formatSignedMoney(value) {
-  return (value < 0 ? '-' : '+') + formatMoney(Math.abs(value), 2);
-}
+// 12.5 -> "+12.50%", -12.5 -> "−12.50%"
+const formatSignedPercent = value => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(2)}%`;
 
-// 12.5 -> "+12.50%", -12.5 -> "-12.50%"
-function formatSignedPercent(value) {
-  return (value < 0 ? '-' : '+') + Math.abs(value).toFixed(2) + '%';
-}
-
-// 375285 -> "$375K" (for the graph axis)
-function formatCompactMoney(value) {
-  return value >= 10000 ? '$' + Math.round(value / 1000) + 'K' : '$' + Math.round(value);
-}
+// "Up $1,406.50 (+19.97%) since Sep 30, 2026"
+const describeChange = (change, from, since) =>
+  `${change < 0 ? 'Down' : 'Up'} ${formatMoney(Math.abs(change), 2)} (${formatSignedPercent(change / from * 100)}) since ${formatDate(since, true)}`;
 
 // '2026-12-14' -> "Dec 14" or, with the year, "Dec 14, 2026"
 function formatDate(isoDate, includeYear) {
@@ -1012,18 +872,19 @@ function formatDate(isoDate, includeYear) {
   return new Date(isoDate + 'T00:00:00').toLocaleDateString('en-US', options);
 }
 
-function escapeHtml(text) {
-  return String(text).replace(/[&<>"]/g, char =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
+// '2026-12-14' -> "Dec 2026"
+const formatMonth = isoDate =>
+  new Date(isoDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+
+// 1 -> "1st"
+function ordinal(day) {
+  const suffix = { one: 'st', two: 'nd', few: 'rd', other: 'th' }[new Intl.PluralRules('en', { type: 'ordinal' }).select(day)];
+  return day + suffix;
 }
 
-// Creates an SVG element, sets its attributes, optionally sets its text and adds it to a parent.
-function svgEl(tag, attributes, parent, text) {
-  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const name in attributes) element.setAttribute(name, attributes[name]);
-  if (text !== undefined) element.textContent = text;
-  if (parent) parent.appendChild(element);
-  return element;
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, char =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
 startApp();

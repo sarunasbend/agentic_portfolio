@@ -3,313 +3,298 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stock Tracker</title>
+  <title>Money coach</title>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/anybody-latin.woff2')}}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css')}}">
+  <script src="{{ url_for('static', filename='charts.js')}}" defer></script>
   <script src="{{ url_for('static', filename='app.js')}}" defer></script>
 </head>
-<body>
+<body data-view="home">
   <div class="app">
-    <div class="logo">LOGO</div>
-    <div class="top">
-      <div class="user">
-        <span class="avatar" id="userInitials"></span>
-        <span><b id="userName"></b><br><small id="userRole"></small></span>
-      </div>
-    </div>
+    <header class="rail">
+      <a class="brand" href="#home">
+        <svg data-engraving="mark"></svg>
+        <span>Money coach</span>
+      </a>
 
-    <nav class="side">
-      <button class="nav on" data-view="home"><span>⌂</span>Home</button>
-      <button class="nav" data-view="coach"><span>✦</span>Coach</button>
-      <button class="nav" data-view="money"><span>▦</span>My money</button>
-      <button class="nav" data-view="current"><span>▤</span>Current Account</button>
-      <button class="nav" data-view="savings"><span>◉</span>Savings Account</button>
-      <button class="nav" data-view="investments"><span>↗</span>Investments</button>
-      <button class="nav" data-view="support"><span>◎</span>Support</button>
-      <div class="copyright">© 2026, All Rights Reserved</div>
-    </nav>
+      <nav aria-label="Main">
+        <a class="nav" href="#home">Home</a>
+        <a class="nav" href="#coach">Coach</a>
+        <a class="nav nav-gap" href="#money">My money</a>
+        <a class="nav" href="#current"><i class="key current"></i>Current account</a>
+        <a class="nav" href="#savings"><i class="key savings"></i>Savings account</a>
+        <a class="nav" href="#investments"><i class="key investments"></i>Investments</a>
+        <a class="nav nav-gap" href="#support">Support</a>
+      </nav>
+
+      <div class="rail-foot">
+        <div class="user">
+          <span class="avatar" id="userInitials" aria-hidden="true"></span>
+          <span><b id="userName"></b><small id="userRole"></small></span>
+        </div>
+        <small class="copyright">© 2026, All Rights Reserved</small>
+      </div>
+      <svg class="rail-engraving" data-engraving="savings"></svg>
+    </header>
 
     <main>
-      <!-- Home tab -->
+      <!-- Home -->
       <section id="home">
-        <h2>Home</h2>
-
-        <div class="card">
-          <div class="muted">Main Goal</div>
-          <h3 id="homeGoalTitle">No goal set yet</h3>
-          <div class="progress-track" aria-label="Goal progress">
-            <div class="progress-fill" id="homeGoalProgress" style="width: 0%;"></div>
-          </div>
-          <div class="muted" id="homeGoalProgressText">0% complete</div>
-        </div>
-
-        <div class="card">
-          <div class="muted">Next Step</div>
-          <p id="homeNextStep">Start a conversation with your coach to set a goal and plan your next step.</p>
-          <button type="button" class="button" id="talkItThroughBtn">Talk it through</button>
-        </div>
-      </section>
-
-      <!-- Coach tab (was AI Chat) -->
-      <section id="coach" hidden>
-        <h2>Coach</h2>
-        <div class="chat-layout">
-          <aside class="card chat-sidebar" aria-label="Your chats">
-            <button type="button" class="button new-chat-btn" id="newChatBtn">+ New chat</button>
-            <div class="chat-list" id="chatList" role="list"></div>
-          </aside>
-
-          <div class="card chat">
-            <div class="chat-head">
-              <h3 id="chatTitle">New chat</h3>
-              <span class="muted">Guidance only, not regulated financial advice</span>
-            </div>
-            <div class="messages" id="messages" aria-live="polite"></div>
-            <form class="chat-form" id="chatForm">
-              <textarea id="chatInput" rows="1" autocomplete="off" placeholder="Message your coach…" aria-label="Message"></textarea>
-              <button class="button" id="chatSendBtn">Send</button>
+        <div class="field home-field">
+          <svg class="home-engraving" data-engraving="investments savings current"></svg>
+          <div class="home-ask">
+            <h1 id="homeGreeting">Hello</h1>
+            <p>Ask your coach anything about your money. It can look at your accounts before it answers.</p>
+            <form class="ask" id="homeAskForm">
+              <input id="homeAskInput" type="text" autocomplete="off" placeholder="What would you like to work on?" aria-label="Ask your coach">
+              <button class="button">Ask</button>
             </form>
+            <div class="starters" id="homeStarters"></div>
           </div>
+        </div>
+
+        <div class="sheet home-grid">
+          <article>
+            <h2>Main goal</h2>
+            <p class="figure" id="homeGoalTitle">No goal set yet</p>
+            <div class="track" role="progressbar" aria-label="Goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="homeGoalProgress" style="width: 0%"></span></div>
+            <p class="muted" id="homeGoalProgressText">0% complete</p>
+            <p id="homeNextStep">Start a conversation with your coach to set a goal and plan your next step.</p>
+            <a class="button" href="#coach">Talk it through</a>
+          </article>
+
+          <article>
+            <h2>Where your money is</h2>
+            <p class="figure" data-net-worth>—</p>
+            <div class="split" id="homeSplit"></div>
+            <ul class="split-list" id="homeSplitList"></ul>
+          </article>
+
+          <article>
+            <div class="head"><h2>Coming up</h2><span class="muted" data-upcoming-total></span></div>
+            <ul class="rows" data-upcoming></ul>
+          </article>
         </div>
       </section>
 
-      <!-- My money tab -->
+      <!-- Coach -->
+      <section id="coach" hidden>
+        <h1 class="sr-only">Coach</h1>
+        <aside class="chats" aria-label="Your chats">
+          <button type="button" class="button" id="newChatBtn">Start new chat</button>
+          <div class="chat-list" id="chatList" role="list"></div>
+        </aside>
+
+        <div class="chat">
+          <div class="chat-head">
+            <h2 id="chatTitle">New chat</h2>
+            <span class="muted">Guidance only, not regulated financial advice</span>
+          </div>
+          <div class="messages" id="messages" aria-live="polite"></div>
+          <form class="chat-form" id="chatForm">
+            <textarea id="chatInput" rows="1" autocomplete="off" placeholder="Message your coach…" aria-label="Message"></textarea>
+            <button class="button" id="chatSendBtn">Send</button>
+          </form>
+        </div>
+
+        <aside class="chat-facts" aria-label="Your money at a glance">
+          <h2>Your money today</h2>
+          <p class="figure" data-net-worth>—</p>
+          <ul class="split-list" id="coachSplitList"></ul>
+          <h2>In <span data-month></span></h2>
+          <dl class="facts">
+            <div><dt>Money in</dt><dd data-money-in>—</dd></div>
+            <div><dt>Money out</dt><dd data-money-out>—</dd></div>
+            <div><dt>Left over</dt><dd data-left-over>—</dd></div>
+          </dl>
+        </aside>
+      </section>
+
+      <!-- My money -->
       <section id="money" hidden>
-        <h2>My money</h2>
-
-        <div class="card money-overview">
-          <div class="money-label">Net worth</div>
-          <div class="money-total" id="moneyBalance">$ 13,270.50</div>
-          <div class="money-split" id="moneySplit" aria-hidden="true"></div>
-          <div class="money-accounts" id="accountsList">
-            <button type="button" class="money-account current" id="accountCurrentCard" title="View current account">
-              <span class="money-account-name"><i class="money-key"></i>Current<span class="money-arrow" aria-hidden="true">→</span></span>
-              <b id="accountCurrent">$ 4,820.50</b>
-              <small id="accountCurrentShare"></small>
-            </button>
-            <button type="button" class="money-account savings" id="accountSavingsCard" title="View savings account">
-              <span class="money-account-name"><i class="money-key"></i>Savings<span class="money-arrow" aria-hidden="true">→</span></span>
-              <b id="accountSavings">$ 8,450.00</b>
-              <small id="accountSavingsShare"></small>
-            </button>
-            <button type="button" class="money-account investments" id="accountInvestmentCard" title="View investments">
-              <span class="money-account-name"><i class="money-key"></i>Investments<span class="money-arrow" aria-hidden="true">→</span></span>
-              <b id="accountInvestment">—</b>
-              <small id="accountInvestmentShare"></small>
-            </button>
-            <button type="button" class="account-add" id="addAccountBtn" aria-label="Add account" title="Add account">+</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>This month</h3>
-          <div class="money-flow">
-            <div><div class="money-label">Income</div><b id="moneyIncome"></b></div>
-            <div><div class="money-label">Spending</div><b id="moneySpending"></b></div>
-            <div><div class="money-label">Left over</div><b id="moneyLeftOver"></b></div>
-          </div>
-          <div class="progress-track" aria-hidden="true">
-            <div class="progress-fill" id="moneySpentBar" style="width: 0%;"></div>
-          </div>
-          <div class="muted" id="moneySpentText"></div>
-        </div>
-
-        <div class="money-columns">
-          <div class="card">
-            <div class="card-head-between">
-              <h3>Recent transactions</h3>
-              <div class="money-filter" id="transactionFilterButtons">
-                <button type="button" class="on" data-tx-filter="all">All</button>
-                <button type="button" data-tx-filter="incoming">Incoming</button>
-                <button type="button" data-tx-filter="outgoing">Outgoing</button>
-              </div>
-            </div>
-            <ul class="money-list" id="transactionHistory"></ul>
-          </div>
-
-          <div class="card">
-            <div class="card-head-between">
-              <h3>Upcoming payments</h3>
-              <span class="muted">$ 1,183.00 total</span>
-            </div>
-            <ul class="money-list" id="upcomingPayments">
-              <li class="money-row">
-                <span class="money-date" aria-hidden="true"><small>Jan</small><b>1</b></span>
-                <span class="money-row-main"><b>Rent</b><small>Due Jan 1, 2027</small></span>
-                <b class="money-amount">$ 1,100.00</b>
-              </li>
-              <li class="money-row">
-                <span class="money-date" aria-hidden="true"><small>Jan</small><b>5</b></span>
-                <span class="money-row-main"><b>Phone bill</b><small>Due Jan 5, 2027</small></span>
-                <b class="money-amount">$ 35.00</b>
-              </li>
-              <li class="money-row">
-                <span class="money-date" aria-hidden="true"><small>Jan</small><b>12</b></span>
-                <span class="money-row-main"><b>Internet</b><small>Due Jan 12, 2027</small></span>
-                <b class="money-amount">$ 48.00</b>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- Current Account tab -->
-      <section id="current" hidden>
-        <h2>Current Account</h2>
-
-        <div class="card money-overview">
-          <div class="money-label">Available balance</div>
-          <div class="money-total">$ 4,820.50</div>
-          <div class="money-flow money-flow-divided">
-            <div><div class="money-label">Money in this month</div><b class="in">+$ 3,350.00</b></div>
-            <div><div class="money-label">Money out this month</div><b>-$ 1,642.30</b></div>
-            <div><div class="money-label">Difference</div><b class="in">+$ 1,707.70</b></div>
-          </div>
-        </div>
-
-        <div class="money-columns">
-          <div class="card">
-            <div class="card-head-between">
-              <h3>Transactions</h3>
-              <div class="money-filter" id="currentTxFilterButtons">
-                <button type="button" class="on" data-current-filter="all">All</button>
-                <button type="button" data-current-filter="incoming">Incoming</button>
-                <button type="button" data-current-filter="outgoing">Outgoing</button>
-              </div>
-            </div>
-            <ul class="money-list" id="currentTransactionHistory"></ul>
-          </div>
-
+        <div class="field money-field">
           <div>
-            <div class="card">
-              <h3>Spending by category</h3>
-              <div class="category-list" id="currentCategories"></div>
-            </div>
-            <div class="card">
-              <div class="card-head-between">
-                <h3>Regular payments</h3>
-                <span class="muted">$ 1,295.80 a month</span>
+            <h1 id="moneyLabel">Net worth</h1>
+            <p class="total" data-net-worth>—</p>
+          </div>
+          <dl class="figures">
+            <div><dt>Money in</dt><dd data-money-in>—</dd></div>
+            <div><dt>Money out</dt><dd data-money-out>—</dd></div>
+            <div><dt>Left over</dt><dd data-left-over>—</dd></div>
+          </dl>
+        </div>
+        <div class="notes" id="moneyNotes"></div>
+
+        <div class="sheet">
+          <article>
+            <h2><span>Money in and out in <span data-month></span></span></h2>
+            <p class="muted" id="flowSummary"></p>
+            <div class="chart" id="flowChart"></div>
+          </article>
+
+          <div class="columns">
+            <article>
+              <div class="head">
+                <h2>Recent transactions</h2>
+                <div class="toggle" id="transactionFilterButtons" role="group" aria-label="Filter transactions">
+                  <button type="button" data-value="all">All</button>
+                  <button type="button" data-value="incoming">Incoming</button>
+                  <button type="button" data-value="outgoing">Outgoing</button>
+                </div>
               </div>
-              <ul class="money-list">
-                <li class="money-row">
-                  <span class="money-date" aria-hidden="true"><b>1</b></span>
-                  <span class="money-row-main"><b>City Apartments (Rent)</b><small>Monthly · 1st</small></span>
-                  <b class="money-amount">$ 1,100.00</b>
-                </li>
-                <li class="money-row">
-                  <span class="money-date" aria-hidden="true"><b>5</b></span>
-                  <span class="money-row-main"><b>MobileOne</b><small>Monthly · 5th</small></span>
-                  <b class="money-amount">$ 35.00</b>
-                </li>
-                <li class="money-row">
-                  <span class="money-date" aria-hidden="true"><b>12</b></span>
-                  <span class="money-row-main"><b>FibreNet Broadband</b><small>Monthly · 12th</small></span>
-                  <b class="money-amount">$ 48.00</b>
-                </li>
-                <li class="money-row">
-                  <span class="money-date" aria-hidden="true"><b>15</b></span>
-                  <span class="money-row-main"><b>GridPower Energy</b><small>Monthly · 15th</small></span>
-                  <b class="money-amount">$ 112.80</b>
-                </li>
-              </ul>
-            </div>
+              <ul class="rows" id="transactionHistory"></ul>
+            </article>
+            <article>
+              <div class="head"><h2>Upcoming payments</h2><span class="muted" data-upcoming-total></span></div>
+              <ul class="rows" data-upcoming></ul>
+            </article>
           </div>
         </div>
       </section>
 
-      <!-- Savings Account tab -->
+      <!-- Current account -->
+      <section id="current" hidden>
+        <div class="field account-field">
+          <div>
+            <h1>Current account</h1>
+            <p class="total" id="currentBalance">—</p>
+            <dl class="figures">
+              <div><dt>Money in</dt><dd id="currentIn">—</dd></div>
+              <div><dt>Money out</dt><dd id="currentOut">—</dd></div>
+              <div><dt>Difference</dt><dd id="currentDifference">—</dd></div>
+            </dl>
+          </div>
+          <div>
+            <div class="chart" id="currentChart"></div>
+            <p class="note">Your balance day by day, worked back from today using the transactions below.</p>
+          </div>
+        </div>
+
+        <div class="sheet columns">
+          <article>
+            <div class="head">
+              <h2>Transactions</h2>
+              <div class="toggle" id="currentTxFilterButtons" role="group" aria-label="Filter transactions">
+                <button type="button" data-value="all">All</button>
+                <button type="button" data-value="incoming">Incoming</button>
+                <button type="button" data-value="outgoing">Outgoing</button>
+              </div>
+            </div>
+            <ul class="rows" id="currentTransactionHistory"></ul>
+          </article>
+          <div class="stack">
+            <article>
+              <h2>Where it went</h2>
+              <div class="bars" id="currentCategories"></div>
+            </article>
+            <article>
+              <div class="head"><h2>Regular payments</h2><span class="muted" id="regularTotal"></span></div>
+              <ul class="rows" id="regularPayments"></ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Savings account -->
       <section id="savings" hidden>
-        <h2>Savings Account</h2>
-
-        <div class="card money-overview">
-          <div class="money-label">Savings balance</div>
-          <div class="money-total">$ 8,450.00</div>
-          <div class="money-change">
-            <span class="badge up" id="savingsChange"></span>
-            <span class="muted" id="savingsSince"></span>
+        <div class="field account-field">
+          <div>
+            <h1>Savings account</h1>
+            <p class="total" id="savingsBalance">—</p>
+            <p class="change" id="savingsChange"></p>
+            <dl class="figures">
+              <div><dt>Interest rate (AER)</dt><dd id="savingsRate">—</dd></div>
+              <div><dt>Total deposited</dt><dd id="savingsDeposited">—</dd></div>
+            </dl>
           </div>
-          <div class="chart" id="savingsChart"></div>
-          <div class="money-flow money-flow-divided">
-            <div><div class="money-label">Interest rate (AER)</div><b>4.25%</b></div>
-            <div><div class="money-label">Total deposited</div><b>$ 8,600.00</b></div>
+          <div>
+            <div class="chart" id="savingsChart"></div>
+            <p class="note">Your balance day by day, worked back from today using the transactions below.</p>
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-head-between">
-            <h3>Deposits &amp; withdrawals</h3>
-            <div class="money-filter" id="savingsTxFilterButtons">
-              <button type="button" class="on" data-savings-filter="all">All</button>
-              <button type="button" data-savings-filter="deposit">Deposits</button>
-              <button type="button" data-savings-filter="withdrawal">Withdrawals</button>
+        <div class="sheet columns">
+          <article>
+            <div class="head">
+              <h2>Deposits and withdrawals</h2>
+              <div class="toggle" id="savingsTxFilterButtons" role="group" aria-label="Filter transactions">
+                <button type="button" data-value="all">All</button>
+                <button type="button" data-value="deposit">Deposits</button>
+                <button type="button" data-value="withdrawal">Withdrawals</button>
+              </div>
             </div>
-          </div>
-          <ul class="money-list" id="savingsTransactionHistory"></ul>
+            <ul class="rows" id="savingsTransactionHistory"></ul>
+          </article>
+          <article>
+            <h2>What changed your balance</h2>
+            <div class="bars" id="savingsMovers"></div>
+          </article>
         </div>
       </section>
 
-      <!-- Investments tab -->
+      <!-- Investments -->
       <section id="investments" hidden>
-        <h2>Investments</h2>
-
-        <div class="card money-overview">
+        <div class="field invest-field">
           <div class="invest-head">
             <div>
-              <div class="money-label">Portfolio value</div>
-              <div class="money-total" id="accountValue">—</div>
-              <div class="money-change" id="accountChange"></div>
+              <h1>Investments</h1>
+              <p class="total" id="accountValue">—</p>
+              <p class="change" id="accountChange"></p>
             </div>
-            <div class="money-filter" id="rangeButtons" role="group" aria-label="Chart range"></div>
+            <dl class="figures">
+              <div><dt>Amount invested</dt><dd id="investedTotal">—</dd></div>
+              <div><dt>Total gain or loss</dt><dd id="investedGain">—</dd></div>
+              <div><dt>Total return</dt><dd id="investedReturn">—</dd></div>
+            </dl>
+          </div>
+          <div class="toggle" id="rangeButtons" role="group" aria-label="Chart range">
+            <button type="button" data-value="1M">1M</button>
+            <button type="button" data-value="6M">6M</button>
+            <button type="button" data-value="1Y">1Y</button>
+            <button type="button" data-value="ALL">All</button>
           </div>
           <div class="chart" id="accountChart"></div>
-          <div class="muted">Shows what the shares you hold today were worth over time.</div>
-          <div class="money-flow money-flow-divided">
-            <div><div class="money-label">Amount invested</div><b id="investedTotal">—</b></div>
-            <div><div class="money-label">Total gain / loss</div><b id="investedGain">—</b></div>
-            <div><div class="money-label">Total return</div><b id="investedReturn">—</b></div>
-          </div>
+          <p class="note">What the shares you hold today were worth over time. Circles mark the days you bought.</p>
         </div>
 
-        <div class="money-columns">
-          <div class="card">
-            <div class="card-head-between">
-              <h3>Your holdings</h3>
-              <div class="money-filter" id="holdingSortButtons" role="group" aria-label="Sort holdings">
-                <button type="button" class="on" data-holding-sort="value">Value</button>
-                <button type="button" data-holding-sort="return">Return</button>
-                <button type="button" data-holding-sort="name">A–Z</button>
+        <div class="sheet">
+          <article>
+            <div class="head">
+              <h2>Your holdings</h2>
+              <div class="toggle" id="holdingSortButtons" role="group" aria-label="Sort holdings">
+                <button type="button" data-value="value">Largest</button>
+                <button type="button" data-value="return" id="sortByReturn">Return</button>
+                <button type="button" data-value="name">A–Z</button>
               </div>
             </div>
-            <ul class="money-list" id="holdings"></ul>
-          </div>
-
-          <div class="card">
-            <h3>Allocation</h3>
-            <div class="category-list" id="allocation"></div>
-          </div>
+            <div id="holdings"></div>
+          </article>
         </div>
       </section>
 
-      <!-- Support tab -->
+      <!-- Support -->
       <section id="support" hidden>
-        <h2>Support</h2>
-        <p class="muted">Signposting directory template — trusted support services will be listed here.</p>
-        <div class="support-grid" id="supportDirectory">
-          <div class="card support-card">
-            <h3>Debt Advice</h3>
-            <p class="muted">Free, confidential guidance for managing debt and repayments.</p>
-          </div>
-          <div class="card support-card">
-            <h3>Wellbeing &amp; Distress</h3>
-            <p class="muted">Immediate support if money worries are affecting your wellbeing.</p>
-          </div>
-          <div class="card support-card">
-            <h3>Regulated Financial Advice</h3>
-            <p class="muted">Directories for finding qualified, regulated financial advisers.</p>
-          </div>
-          <div class="card support-card">
-            <h3>Scams &amp; Fraud</h3>
-            <p class="muted">How to report suspected financial scams or unauthorised activity.</p>
-          </div>
+        <div class="field support-field">
+          <h1>Support</h1>
+          <p>Trusted support services will be listed here.</p>
+        </div>
+        <div class="sheet support-list" id="supportDirectory">
+          <article>
+            <h2>Debt advice</h2>
+            <p>Free, confidential guidance for managing debt and repayments.</p>
+          </article>
+          <article>
+            <h2>Wellbeing and distress</h2>
+            <p>Immediate support if money worries are affecting your wellbeing.</p>
+          </article>
+          <article>
+            <h2>Regulated financial advice</h2>
+            <p>Directories for finding qualified, regulated financial advisers.</p>
+          </article>
+          <article>
+            <h2>Scams and fraud</h2>
+            <p>How to report suspected financial scams or unauthorised activity.</p>
+          </article>
         </div>
       </section>
     </main>
