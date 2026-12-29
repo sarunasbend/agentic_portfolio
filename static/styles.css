@@ -30,6 +30,7 @@
   --field: var(--paper);
   --accent: var(--button);
 
+  --ease: cubic-bezier(.2, .8, .2, 1);
   --gutter: clamp(18px, 3vw, 56px);
   --display: Anybody, "Familjen Grotesk", system-ui, sans-serif;
 }
@@ -65,11 +66,12 @@ main > section { display: flex; flex-direction: column; scroll-margin-top: 100vh
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 10px; font: 750 20px/1 var(--display); font-stretch: 112%; }
 .brand svg { flex: none; width: 40px; height: 40px; }
 .brand .engraving { stroke-width: 4; opacity: 1; }
-.rail nav { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; margin: 0 -4px; padding: 4px; }
+.rail nav { position: relative; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; margin: 0 -4px; padding: 4px; }
+#navHighlight { position: absolute; z-index: -1; top: 0; left: 0; border-radius: 6px; background: light-dark(var(--sheet), color-mix(in srgb, var(--ink) 14%, var(--field))); transition: translate .4s var(--ease), width .4s var(--ease); }
 .nav { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: 6px; font-size: 17px; font-weight: 500; }
 .nav-gap { margin-top: 20px; }
 .nav:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-.nav[aria-current] { background: light-dark(var(--sheet), color-mix(in srgb, var(--ink) 14%, var(--field))); font-weight: 700; }
+.nav[aria-current] { background: none; font-weight: 700; }
 .key { flex: none; width: 18px; height: 11px; border-radius: 2px; background: var(--key); }
 .current { --key: var(--current); --key-paper: var(--current-paper); }
 .savings { --key: var(--savings); --key-paper: var(--savings-paper); }
@@ -99,18 +101,19 @@ article > h2 { display: flex; align-items: center; min-height: 44px; }
 .stack { display: grid; gap: 48px; }
 
 /* ---------- Controls ---------- */
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 8px 24px; border: 0; border-radius: 6px; background: var(--button); color: var(--sheet); font-weight: 700; }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 8px 24px; border: 0; border-radius: 6px; background: var(--button); color: var(--sheet); font-weight: 700; transition: background-color .2s, scale .15s; }
+.button:active, .starters button:active { scale: .97; }
 .button:hover { background: color-mix(in srgb, var(--button) 86%, var(--sheet)); }
 .button:disabled { opacity: .5; cursor: not-allowed; }
 .button:focus-visible { outline-color: var(--ink); }
 
 .toggle { display: flex; }
-.toggle button { min-height: 44px; padding: 4px 14px; border: 0; border-bottom: 3px solid transparent; background: none; font-size: 15px; }
+.toggle button { min-height: 44px; padding: 4px 14px; border: 0; border-bottom: 3px solid transparent; background: none; font-size: 15px; transition: border-color .25s; }
 .toggle button:hover { border-color: color-mix(in srgb, currentColor 35%, transparent); }
 .toggle button[aria-pressed="true"] { border-color: currentColor; font-weight: 700; }
 
 .starters { display: flex; flex-wrap: wrap; gap: 10px; }
-.starters button { min-height: 44px; padding: 8px 16px; border: 1.5px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: 6px; background: none; text-align: left; }
+.starters button { min-height: 44px; padding: 8px 16px; border: 1.5px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: 6px; background: none; text-align: left; transition: background-color .2s, border-color .2s, scale .15s; }
 .starters button:hover { border-color: currentColor; background: color-mix(in srgb, currentColor 10%, transparent); }
 
 /* ---------- Lists, bars and figures ---------- */
@@ -183,9 +186,6 @@ article > h2 { display: flex; align-items: center; min-height: 44px; }
 .home-ask .starters button { background: var(--field); }
 .home-ask .starters button:hover { background: var(--sheet); }
 .home-engraving { position: absolute; z-index: -1; right: -6vw; top: 50%; width: clamp(420px, 52vw, 1100px); aspect-ratio: 1; transform: translateY(-50%); }
-.home-engraving .engraving, .chat-welcome .engraving { stroke: var(--key); opacity: .7; stroke-width: .28; }
-.home-engraving .savings, .chat-welcome .savings { transform: scale(.74); }
-.home-engraving .current, .chat-welcome .current { transform: scale(.44); }
 .home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px clamp(32px, 4vw, 80px); }
 .home-grid > * + * { margin-top: 0; }
 .home-grid .figure { margin-top: 2px; }
@@ -199,9 +199,9 @@ article > h2 { display: flex; align-items: center; min-height: 44px; }
 .notes-rest { flex: 1 1 0; display: flex; flex-direction: column; gap: 3px; min-width: 240px; }
 .banknote { position: relative; isolation: isolate; flex: 1 1 0; min-height: 96px; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px 20px; overflow: hidden; background: var(--key-paper); }
 .notes > .banknote { padding: 24px var(--gutter); }
-.banknote svg { position: absolute; z-index: -1; left: 62%; top: 50%; height: 175%; aspect-ratio: 1; color: var(--key); transform: translateY(-50%); transition: transform .6s; }
+.banknote svg { position: absolute; z-index: -1; left: 62%; top: 50%; height: 175%; aspect-ratio: 1; color: var(--key); translate: 0 -50%; transition: scale .8s var(--ease); }
 .notes > .banknote svg { left: 54%; }
-.banknote:hover svg { transform: translateY(-50%) rotate(14deg); }
+.banknote:hover svg { scale: 1.08; }
 .banknote b { font: 700 clamp(21px, 1.8vw, 32px)/1.2 var(--display); font-stretch: 108%; }
 .notes > .banknote b { font-size: clamp(30px, 3.6vw, 68px); }
 .banknote-name { font-weight: 600; }
@@ -281,7 +281,7 @@ td.share i { display: block; height: 14px; border-radius: 0 4px 4px 0; backgroun
 .chat-error button { min-height: 44px; padding: 6px 16px; border: 1.5px solid currentColor; border-radius: 6px; background: none; font-weight: 700; }
 
 .chat-welcome { margin: auto 0; }
-.chat-welcome svg { display: block; width: 190px; height: 190px; margin: 0 0 18px -8px; }
+.chat-welcome .rosette { width: 190px; height: 190px; margin: 0 0 18px -8px; }
 .chat-welcome .engraving { stroke-width: .5; }
 .chat-welcome h3 { font: 750 clamp(26px, 2.6vw, 44px)/1.1 var(--display); font-stretch: 110%; }
 .chat-welcome p { margin: 10px 0 22px; color: var(--muted); font-size: 17px; }
@@ -300,6 +300,68 @@ td.share i { display: block; height: 14px; border-radius: 0 4px 4px 0; backgroun
 .support-list article:first-child { border-top: 0; }
 .support-list h2 { font-size: clamp(24px, 2.9vw, 48px); line-height: 1.1; }
 .support-list p { font-size: 18px; }
+
+/* ---------- Motion ----------
+   Ambient: the engravings turn and money moves along its ribbons, slowly enough to ignore.
+   Playing in: runs when a page opens or content changes. Every animation ends on the element's normal
+   look, so nothing depends on it having run. --elapsed and .waiting are set by playIn in motion.js. */
+@keyframes turn { to { rotate: 1turn; } }
+@keyframes rise { from { opacity: 0; translate: 0 16px; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes unroll { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes widen { from { opacity: 0; scale: 0 1; } }
+@keyframes grow { from { scale: 1 0; } }
+@keyframes pop { from { opacity: 0; scale: 0; } }
+@keyframes draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes pulse { from { opacity: .5; scale: 1; } 60%, to { opacity: 0; scale: 3.2; } }
+@keyframes travel { from { stroke-dashoffset: 88; } }
+
+/* Three engravings on top of each other, turning against one another */
+.chat-welcome .rosette { position: relative; }
+.rosette svg { position: absolute; inset: 0; width: 100%; height: 100%; transition: translate 1.2s var(--ease); }
+.rosette .engraving { stroke: var(--key); opacity: .7; stroke-width: .28; }
+.rosette .investments { animation: turn 240s linear infinite; translate: calc(var(--px, 0) * -14px) calc(var(--py, 0) * -14px); }
+.rosette .savings { scale: .74; animation: turn 170s linear infinite reverse; translate: calc(var(--px, 0) * 16px) calc(var(--py, 0) * 16px); }
+.rosette .current { scale: .44; animation: turn 110s linear infinite; translate: calc(var(--px, 0) * 44px) calc(var(--py, 0) * 44px); }
+.rail-engraving { animation: turn 200s linear infinite; }
+.banknote svg { animation: turn 180s linear infinite; }
+.banknote.savings svg { animation-direction: reverse; }
+.brand svg { transition: rotate 1s var(--ease); }
+.brand:hover svg { rotate: 120deg; }
+
+/* Pages */
+.home-ask > *, .field > :not(.home-ask, .home-engraving), .sheet > *, .chat-welcome > *, .chat-facts > * { animation: rise .6s var(--ease) backwards; }
+:is(.home-ask, .field, .sheet, .chat-welcome, .chat-facts) > :nth-child(2) { animation-delay: .07s; }
+:is(.home-ask, .field, .sheet, .chat-welcome, .chat-facts) > :nth-child(3) { animation-delay: .14s; }
+:is(.home-ask, .field, .sheet, .chat-welcome, .chat-facts) > :nth-child(n + 4) { animation-delay: .21s; }
+.messages > .message:last-child { animation: rise .4s var(--ease) backwards; }
+
+/* Lists and bars */
+.rows li, tbody tr { animation: rise .45s var(--ease) calc(var(--i, 0) * 45ms - var(--elapsed, 0ms)) backwards; }
+.bars i, td.share i { animation: unroll .8s var(--ease) calc(.1s + var(--i, 0) * 70ms - var(--elapsed, 0ms)) backwards; }
+.banknote { animation: unroll .9s var(--ease) calc(0s - var(--elapsed, 0ms)) backwards; }
+.notes-rest .banknote { animation-delay: calc(.15s - var(--elapsed, 0ms)); }
+.split span { animation: unroll .6s var(--ease) calc(.15s + var(--i, 0) * 200ms - var(--elapsed, 0ms)) backwards; }
+
+/* Line charts */
+.line { animation: draw 1.5s cubic-bezier(.5, 0, .2, 1) calc(0s - var(--elapsed, 0ms)) backwards; }
+.area { animation: fade 1s calc(.7s - var(--elapsed, 0ms)) backwards; }
+.marker, .dot.end, .pulse { transform-box: fill-box; transform-origin: center; }
+.marker { animation: pop .4s var(--ease) calc(.3s + var(--at) * 1s - var(--elapsed, 0ms)) backwards; }
+.chart-label { animation: fade .4s calc(.4s + var(--at, 1) * 1s - var(--elapsed, 0ms)) backwards; }
+.dot.end { animation: pop .4s var(--ease) calc(1.3s - var(--elapsed, 0ms)) backwards; }
+.pulse { fill: var(--line); opacity: 0; animation: pulse 3s ease-out 1.8s infinite; }
+
+/* Money in and out */
+.flow .node { transform-box: fill-box; transform-origin: center; animation: grow .6s var(--ease) calc(.5s + var(--i, 0) * 70ms - var(--elapsed, 0ms)) backwards; }
+.flow.source .node { animation-delay: calc(0s - var(--elapsed, 0ms)); }
+.flow .ribbon { transform-box: fill-box; transform-origin: left; animation: widen .9s var(--ease) calc(.2s + var(--i, 0) * 70ms - var(--elapsed, 0ms)) backwards; }
+.flow text { animation: fade .5s calc(.6s + var(--i, 0) * 70ms - var(--elapsed, 0ms)) backwards; }
+.flow .lanes { opacity: .45; animation: fade .8s calc(1s + var(--i, 0) * 70ms - var(--elapsed, 0ms)) backwards; }
+.flow .lane { fill: none; stroke: var(--key); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 0 44; pointer-events: none; animation: travel 6s linear infinite; }
+
+/* Not scrolled to yet */
+.waiting :is(li, tr, i, span, .line, .area, .marker, .dot, .chart-label, .node, .ribbon, .lanes, .lane, .banknote, text) { animation-play-state: paused; }
 
 /* ---------- Smaller screens ---------- */
 @media (max-width: 1360px) {
@@ -352,6 +414,9 @@ td.share i { display: block; height: 14px; border-radius: 0 4px 4px 0; backgroun
   tbody th b { min-width: 0; }
   td::before { content: attr(data-label); color: var(--muted); }
   td.share span { display: none; }
+}
+@media print {
+  *, *::before, *::after { animation: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

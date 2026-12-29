@@ -229,7 +229,7 @@ const setText = (selector, text) =>
 // The figures and lists that appear in more than one view
 function renderNetWorth() {
   const { accounts, total } = getAccounts();
-  setText('[data-net-worth]', total > 0 ? formatMoney(total, 2) : '—');
+  showFigure('[data-net-worth]', total > 0 ? total : null, formatCents);
 
   // Never pass off a partial total as the whole
   const isMissingInvestments = state.portfolioValue === null;
@@ -239,31 +239,32 @@ function renderNetWorth() {
   const list = accounts.map(account => `
     <li><a href="#${account.key}"><i class="key ${account.key}"></i><span>${account.name}</span><b>${account.value == null ? '—' : formatMoney(account.value, 2)}</b></a></li>`).join('');
   byId('homeSplitList').innerHTML = byId('coachSplitList').innerHTML = list;
-  byId('homeSplit').innerHTML = accounts.filter(account => account.share > 0).map(account =>
-    `<span class="${account.key}" style="flex-grow: ${account.share}"></span>`).join('');
+  byId('homeSplit').innerHTML = accounts.filter(account => account.share > 0).map((account, i) =>
+    `<span class="${account.key}" style="flex-grow: ${account.share}; --i: ${i}"></span>`).join('');
+  playIn(byId('homeSplit'), accounts.filter(account => account.share > 0).length);
 
   const month = getMonth();
   setText('[data-month]', month.name);
-  setText('[data-money-in]', state.current ? formatMoney(month.moneyIn, 2) : '—');
-  setText('[data-money-out]', state.current ? formatMoney(month.moneyOut, 2) : '—');
-  setText('[data-left-over]', state.current ? formatMoney(month.moneyIn - month.moneyOut, 2) : '—');
+  showFigure('[data-money-in]', state.current ? month.moneyIn : null, formatCents);
+  showFigure('[data-money-out]', state.current ? month.moneyOut : null, formatCents);
+  showFigure('[data-left-over]', state.current ? month.moneyIn - month.moneyOut : null, formatCents);
 }
 
 function renderPaymentLists() {
-  const upcoming = UPCOMING_PAYMENTS.map(payment => {
+  const upcoming = UPCOMING_PAYMENTS.map((payment, i) => {
     const [month, day] = formatDate(payment.date).split(' ');
-    return paymentRow(`<small>${month}</small>${day}`, payment.name, `Due ${formatDate(payment.date, true)}`, payment.amount);
+    return paymentRow(`<small>${month}</small>${day}`, payment.name, `Due ${formatDate(payment.date, true)}`, payment.amount, i);
   }).join('');
   document.querySelectorAll('[data-upcoming]').forEach(list => { list.innerHTML = upcoming; });
   setText('[data-upcoming-total]', `${formatMoney(sum(UPCOMING_PAYMENTS, payment => payment.amount), 2)} total`);
 
-  byId('regularPayments').innerHTML = REGULAR_PAYMENTS.map(payment =>
-    paymentRow(payment.day, payment.name, `Monthly, on the ${ordinal(payment.day)}`, payment.amount)).join('');
+  byId('regularPayments').innerHTML = REGULAR_PAYMENTS.map((payment, i) =>
+    paymentRow(payment.day, payment.name, `Monthly, on the ${ordinal(payment.day)}`, payment.amount, i)).join('');
   byId('regularTotal').textContent = `${formatMoney(sum(REGULAR_PAYMENTS, payment => payment.amount), 2)} a month`;
 }
 
-const paymentRow = (day, name, detail, amount) => `
-  <li>
+const paymentRow = (day, name, detail, amount, i) => `
+  <li style="--i: ${i}">
     <span class="day" aria-hidden="true">${day}</span>
     <span class="what"><b>${escapeHtml(name)}</b><small>${detail}</small></span>
     <span class="amount">${formatMoney(amount, 2)}</span>
@@ -302,6 +303,7 @@ function renderFlow() {
     ? `${Math.round(left / moneyIn * 100)}% of what came in is still in your current account.${cost}`
     : `${formatMoney(-left, 2)} more went out than came in.${cost}`;
   drawFlow(byId('flowChart'), sources, uses, `Where money came from and where it went in ${name}`);
+  playIn(byId('flowChart'));
 }
 
 // Adds up payments that share a name, biggest first. Past the limit, the smallest become "Everything else".
@@ -343,6 +345,7 @@ function renderNotes() {
     ? `<div class="notes-rest" style="flex-grow: ${rest}">${others.map(account => note(account, account.share / rest)).join('')}</div>`
     : '');
   drawEngravings(container);
+  playIn(container, notes.length);
 }
 
 /* ---------- Rendering: accounts ---------- */
@@ -368,16 +371,17 @@ function drawBalanceChart(id, account, transactions) {
     describe: describeBalance,
     label: `Daily balance, from ${formatMoney(first.value, 2)} on ${formatDate(first.date, true)} to ${formatMoney(last.value, 2)} today. Use the arrow keys to move through the days.`,
   });
+  playIn(byId(id));
   return points;
 }
 
 function renderCurrent() {
   if (state.current) {
     const { moneyIn, moneyOut } = getMonth();
-    byId('currentBalance').textContent = formatMoney(state.current.balance, 2);
-    byId('currentIn').textContent = formatSignedMoney(moneyIn);
-    byId('currentOut').textContent = formatSignedMoney(-moneyOut);
-    byId('currentDifference').textContent = formatSignedMoney(moneyIn - moneyOut);
+    showFigure('#currentBalance', state.current.balance, formatCents);
+    showFigure('#currentIn', moneyIn, formatSignedMoney);
+    showFigure('#currentOut', -moneyOut, formatSignedMoney);
+    showFigure('#currentDifference', moneyIn - moneyOut, formatSignedMoney);
   }
   drawBalanceChart('currentChart', state.current, state.currentTransactions);
   renderTransactionList('currentTransactionHistory', state.currentTransactions, state.filters.current);
@@ -393,9 +397,9 @@ function renderCurrent() {
 
 function renderSavings() {
   if (state.savings) {
-    byId('savingsBalance').textContent = formatMoney(state.savings.balance, 2);
-    byId('savingsRate').textContent = `${state.savings.interest_rate.toFixed(2)}%`;
-    byId('savingsDeposited').textContent = formatMoney(state.savings.total_deposited, 2);
+    showFigure('#savingsBalance', state.savings.balance, formatCents);
+    showFigure('#savingsRate', state.savings.interest_rate, rate => `${rate.toFixed(2)}%`);
+    showFigure('#savingsDeposited', state.savings.total_deposited, formatCents);
   }
   const points = drawBalanceChart('savingsChart', state.savings, state.savingsTransactions);
   byId('savingsChange').textContent = points.length > 1
@@ -414,11 +418,12 @@ function renderSavings() {
 // bars: [{ name, amount, text }]
 function renderBars(id, bars) {
   const longest = Math.max(...bars.map(bar => bar.amount), 1);
-  byId(id).innerHTML = bars.length === 0 ? emptyMessage('Nothing to show yet.', state.isLoaded.accounts) : bars.map(bar => `
-    <div>
+  byId(id).innerHTML = bars.length === 0 ? emptyMessage('Nothing to show yet.', state.isLoaded.accounts) : bars.map((bar, i) => `
+    <div style="--i: ${i}">
       <span>${escapeHtml(bar.name)}</span><b>${bar.text}</b>
       <i style="width: ${(bar.amount / longest * 100).toFixed(1)}%"></i>
     </div>`).join('');
+  playIn(byId(id), bars.length);
 }
 
 // Fills a list with transactions. filter is 'all' or a transaction type.
@@ -428,16 +433,17 @@ function renderTransactionList(listId, transactions, filter) {
     byId(listId).innerHTML = `<li>${emptyMessage('No transactions found.', state.isLoaded.accounts)}</li>`;
     return;
   }
-  byId(listId).innerHTML = shown.map(tx => {
+  byId(listId).innerHTML = shown.map((tx, i) => {
     const [month, day] = formatDate(tx.date).split(' ');
     const details = [tx.category, tx.status && tx.status !== 'Completed' ? tx.status : '']; // status only matters until it's done
     return `
-      <li>
+      <li style="--i: ${Math.min(i, 10)}">
         <time class="day" datetime="${escapeHtml(tx.date)}"><small>${month}</small>${day}</time>
         <span class="what"><b>${escapeHtml(tx.description)}</b><small>${escapeHtml(details.filter(Boolean).join(', '))}</small></span>
         <span class="amount ${isMoneyIn(tx) ? 'in' : ''}">${formatSignedMoney(isMoneyIn(tx) ? tx.amount : -tx.amount)}</span>
       </li>`;
   }).join('');
+  playIn(byId(listId), `${filter} ${shown.length}`);
 }
 
 /* ---------- Rendering: Investments ---------- */
@@ -446,10 +452,10 @@ function renderInvestments() {
   const positions = getPositions();
   const cost = sum(positions, position => position.cost);
   const gain = state.portfolioValue === null || cost === 0 ? null : state.portfolioValue - cost;
-  byId('accountValue').textContent = state.portfolioValue === null ? '—' : formatMoney(state.portfolioValue, 2);
-  byId('investedTotal').textContent = cost ? formatMoney(cost, 2) : '—';
-  byId('investedGain').textContent = gain === null ? '—' : formatSignedMoney(gain);
-  byId('investedReturn').textContent = gain === null ? '—' : formatSignedPercent(gain / cost * 100);
+  showFigure('#accountValue', state.portfolioValue, formatCents);
+  showFigure('#investedTotal', cost || null, formatCents);
+  showFigure('#investedGain', gain, formatSignedMoney);
+  showFigure('#investedReturn', gain === null ? null : gain / cost * 100, formatSignedPercent);
 
   renderPriceChart(cost);
   renderHoldings(positions, cost);
@@ -475,6 +481,7 @@ function renderPriceChart(cost) {
     },
     label: `Portfolio value, from ${formatMoney(first.value, 2)} on ${formatDate(first.date, true)} to ${formatMoney(last.value, 2)}. Use the arrow keys to move through the days.`,
   });
+  playIn(byId('accountChart'), points.length);
 }
 
 const HOLDING_SORTS = {
@@ -494,10 +501,10 @@ function renderHoldings(positions, cost) {
 
   const total = isPriced ? sum(positions, position => position.value) : cost;
   const largest = Math.max(...positions.map(position => position.value ?? position.cost));
-  const rows = positions.sort(HOLDING_SORTS[state.filters.holdings]).map(position => {
+  const rows = positions.sort(HOLDING_SORTS[state.filters.holdings]).map((position, i) => {
     const size = isPriced ? position.value : position.cost;
     return `
-      <tr>
+      <tr style="--i: ${Math.min(i, 10)}">
         <th scope="row"><b>${escapeHtml(position.ticker)}</b><span>${escapeHtml(position.name)}</span></th>
         <td class="num" data-label="Shares">${position.shares.toLocaleString('en-US', { maximumFractionDigits: 6 })}</td>
         <td class="num" data-label="Average price paid">${formatMoney(position.cost / position.shares, 2)}</td>
@@ -516,6 +523,7 @@ function renderHoldings(positions, cost) {
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
+  playIn(byId('holdings'), state.filters.holdings);
 }
 
 /* ---------- Coach ---------- */
@@ -605,7 +613,11 @@ function renderMessages() {
   if (chat.messages.length === 0) {
     messagesEl.innerHTML = `
       <div class="chat-welcome">
-        <svg data-engraving="investments savings current"></svg>
+        <div class="rosette">
+          <svg class="investments" data-engraving="investments"></svg>
+          <svg class="savings" data-engraving="savings"></svg>
+          <svg class="current" data-engraving="current"></svg>
+        </div>
         <h3>What would you like to work on?</h3>
         <p>Talk through a money question, or start with one of these.</p>
         <div class="starters">${starterButtons()}</div>
@@ -748,6 +760,7 @@ const VIEWS = ['home', 'coach', 'money', 'current', 'savings', 'investments', 's
 // The view lives in the address (#savings), so refresh, bookmarks and the back button work.
 function showView(view) {
   state.view = view;
+  visit++;
   document.body.dataset.view = view;
   VIEWS.forEach(name => { byId(name).hidden = name !== view; });
   document.querySelectorAll('.nav').forEach(link => {
@@ -758,6 +771,7 @@ function showView(view) {
       link.removeAttribute('aria-current');
     }
   });
+  moveNavHighlight();
   window.scrollTo(0, 0);
   if (view === 'coach') {
     renderMessages(); // scrolls to the latest message
@@ -831,12 +845,15 @@ function startApp() {
   let resizeFrame;
   window.addEventListener('resize', () => {
     cancelAnimationFrame(resizeFrame);
-    resizeFrame = requestAnimationFrame(renderAll);
+    resizeFrame = requestAnimationFrame(() => { moveNavHighlight(); renderAll(); });
   });
   window.addEventListener('hashchange', openViewFromAddress);
 
+  followPointer(document.querySelector('.home-field'));
+
   createChat();
   openViewFromAddress();
+  document.fonts.ready.then(moveNavHighlight); // the links change width when the fonts arrive
   loadDashboardData();
 }
 
@@ -854,6 +871,8 @@ function formatMoney(value, decimals = 0) {
   const amount = Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   return `${value < 0 ? '−' : ''}$${amount}`;
 }
+
+const formatCents = value => formatMoney(value, 2);
 
 // 12.5 -> "+$12.50", -12.5 -> "−$12.50"
 const formatSignedMoney = value => (value < 0 ? '' : '+') + formatMoney(value, 2);

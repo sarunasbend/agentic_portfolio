@@ -7,6 +7,7 @@
   <link rel="preload" href="{{ url_for('static', filename='fonts/anybody-latin.woff2')}}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css')}}">
   <script src="{{ url_for('static', filename='charts.js')}}" defer></script>
+  <script src="{{ url_for('static', filename='motion.js')}}" defer></script>
   <script src="{{ url_for('static', filename='app.js')}}" defer></script>
 </head>
 <body data-view="home">
@@ -18,6 +19,7 @@
       </a>
 
       <nav aria-label="Main">
+        <i id="navHighlight" aria-hidden="true"></i>
         <a class="nav" href="#home">Home</a>
         <a class="nav" href="#coach">Coach</a>
         <a class="nav nav-gap" href="#money">My money</a>
@@ -41,7 +43,11 @@
       <!-- Home -->
       <section id="home">
         <div class="field home-field">
-          <svg class="home-engraving" data-engraving="investments savings current"></svg>
+          <div class="rosette home-engraving">
+            <svg class="investments" data-engraving="investments"></svg>
+            <svg class="savings" data-engraving="savings"></svg>
+            <svg class="current" data-engraving="current"></svg>
+          </div>
           <div class="home-ask">
             <h1 id="homeGreeting">Hello</h1>
             <p>Ask your coach anything about your money. It can look at your accounts before it answers.</p>

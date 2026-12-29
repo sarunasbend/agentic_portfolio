@@ -50,9 +50,7 @@ function drawEngravings(root = document) {
   root.querySelectorAll('svg[data-engraving]:not([viewBox])').forEach(svg => {
     svg.setAttribute('viewBox', '-100 -100 200 200');
     svg.setAttribute('aria-hidden', 'true');
-    svg.dataset.engraving.split(' ').forEach(name => {
-      svgEl('path', { d: engravingPath(ENGRAVINGS[name], 99), class: `engraving ${name}` }, svg);
-    });
+    svgEl('path', { d: engravingPath(ENGRAVINGS[svg.dataset.engraving], 99), class: 'engraving' }, svg);
   });
 }
 
@@ -142,7 +140,7 @@ function drawLineChart(container, points, { height = 320, stepped = false, refer
     svgEl('line', { x1: margin.left, x2: plotRight, y1: y, y2: y, class: 'reference' }, svg);
     svgEl('text', { x: plotRight, y: y + 17, 'text-anchor': 'end', class: 'chart-label' }, svg, reference.label);
   }
-  svgEl('path', { d: line, class: 'line' }, svg);
+  svgEl('path', { d: line, class: 'line', pathLength: 1 }, svg);
 
   // --- Markers, labelled only where the label has room ---
   let labelledUpTo = -Infinity;
@@ -151,7 +149,8 @@ function drawLineChart(container, points, { height = 320, stepped = false, refer
     if (index < 0 || marker.date < points[0].date) continue;
     const x = xAt(index);
     const y = yAt(points[index].value);
-    svgEl('circle', { cx: x, cy: y, r: 5, class: 'marker' }, svg);
+    const progress = `--at: ${(index / (points.length - 1)).toFixed(2)}`; // appears as the line reaches it
+    svgEl('circle', { cx: x, cy: y, r: 5, class: 'marker', style: progress }, svg);
     const half = marker.label.length * 5 + 2;
     const labelX = clamp(x, margin.left + half, plotRight - half);
     if (labelX - half < labelledUpTo) continue;
@@ -160,12 +159,13 @@ function drawLineChart(container, points, { height = 320, stepped = false, refer
     const above = Math.min(...nearby, y) - 13;
     const below = Math.max(...nearby, y) + 24;
     const labelY = above > 12 && y - above <= below - y ? above : below;
-    svgEl('text', { x: labelX, y: labelY, 'text-anchor': 'middle', class: 'chart-label' }, svg, marker.label);
+    svgEl('text', { x: labelX, y: labelY, 'text-anchor': 'middle', class: 'chart-label', style: progress }, svg, marker.label);
     labelledUpTo = labelX + half;
   }
 
   const last = points.length - 1;
-  svgEl('circle', { cx: xAt(last), cy: yAt(points[last].value), r: 6, class: 'dot' }, svg);
+  svgEl('circle', { cx: xAt(last), cy: yAt(points[last].value), r: 6, class: 'pulse' }, svg);
+  svgEl('circle', { cx: xAt(last), cy: yAt(points[last].value), r: 6, class: 'dot end' }, svg);
 
   // --- Hover, touch and arrow keys ---
   const guide = svgEl('line', { y1: margin.top, y2: baseline, class: 'guide' }, svg);
@@ -272,15 +272,26 @@ function drawFlow(container, sources, uses, label) {
   let leaves = shiftLeft;
   const startX = leftX + BAR + 2;
   const middleX = (startX + rightX) / 2;
-  for (const use of right.placed) {
+  for (const [i, use] of right.placed.entries()) {
     const y = use.middle + shiftRight;
     const thickness = Math.max(use.size, 1.5);
     const group = addGroup(use, use.kind, middleX, Math.min(y, leaves + use.size / 2));
     const top = y - thickness / 2;
+    group.style.setProperty('--i', i);
     svgEl('path', {
       d: `M${startX} ${leaves}C${middleX} ${leaves} ${middleX} ${top} ${rightX - 2} ${top}V${top + thickness}C${middleX} ${top + thickness} ${middleX} ${leaves + thickness} ${startX} ${leaves + thickness}Z`,
       class: 'ribbon',
     }, group);
+    // Dots travelling along the ribbon, in as many lanes as it has room for
+    const lanes = use.size < 5 ? 0 : clamp(Math.round(use.size / 40), 1, 4);
+    const dots = svgEl('g', { class: 'lanes' }, group);
+    for (let lane = 0; lane < lanes; lane++) {
+      const across = (lane + 0.5) / lanes * use.size;
+      svgEl('path', {
+        d: `M${startX} ${leaves + across}C${middleX} ${leaves + across} ${middleX} ${top + across} ${rightX - 2} ${top + across}`,
+        class: 'lane', style: `animation-delay: ${-(lane * 1.7 + i * 0.9).toFixed(1)}s`,
+      }, dots);
+    }
     svgEl('rect', { x: rightX, y: y - Math.max(use.size, 3) / 2, width: BAR, height: Math.max(use.size, 3), rx: Math.min(3, use.size / 2), class: 'node' }, group);
     svgEl('rect', { x: rightX, y: y - ROW / 2, width: width - rightX, height: ROW, fill: 'transparent' }, group);
     addLabel(group, use, rightX + BAR + 10, y, 'start');
